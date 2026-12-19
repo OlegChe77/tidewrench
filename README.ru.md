@@ -54,3 +54,7 @@ bin\Release\net48\Tidewrench.exe --selftest out.txt   # проверка дви�
 ```
 
 C# и WPF на .NET Framework 4.8. Единственный сторонний пакет: [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0) для температур, вентиляторов и напряжений.
+
+## Лицензия
+
+[MIT](LICENSE). LibreHardwareMonitorLib распространяется по своей лицензии (MPL-2.0).

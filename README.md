@@ -54,3 +54,7 @@ bin\Release\net48\Tidewrench.exe --selftest out.txt   # engine check, should end
 ```
 
 C# and WPF on .NET Framework 4.8. The only third-party package is [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0) for temperatures, fans and voltages.
+
+## License
+
+[MIT](LICENSE). LibreHardwareMonitorLib keeps its own license (MPL-2.0).
