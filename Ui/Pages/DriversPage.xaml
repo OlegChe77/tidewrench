@@ -1,4 +1,4 @@
-<UserControl x:Class="Tidewrench.Ui.Pages.DriversPage"
+﻿<UserControl x:Class="Tidewrench.Ui.Pages.DriversPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:core="clr-namespace:Tidewrench.Core"
@@ -15,7 +15,7 @@
                 </StackPanel>
             </Grid>
 
-            <!-- ===== Что нашёл Центр обновления Windows ===== -->
+            <!-- ===== Найденные обновления ===== -->
             <Border Style="{StaticResource FlatCard}" Padding="18,15" Margin="0,0,0,10">
                 <StackPanel>
                     <Grid>
@@ -28,28 +28,84 @@
                         <ProgressBar Style="{StaticResource SlimProgress}" IsIndeterminate="True" Height="6" Margin="0,10,0,0"/>
                     </StackPanel>
                     <TextBlock x:Name="WuMsg" Style="{StaticResource Sub}" FontSize="13.5" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="WuSources" Style="{StaticResource Muted}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                     <ItemsControl x:Name="WuList" Margin="0,4,0,0">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type core:DriverUpdate}">
                                 <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,10" Margin="0,4,0,0">
                                     <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentSoftBrush}" VerticalAlignment="Top">
                                             <TextBlock Style="{StaticResource Icon}" Text="&#xE896;" FontSize="15" Foreground="{DynamicResource AccentBrush}"/>
                                         </Border>
-                                        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                                        <StackPanel Grid.Column="1" Margin="12,0,12,0">
                                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                             <TextBlock Text="{Binding Line}" Style="{StaticResource Muted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding Device, StringFormat={}→ {0}}" Margin="0,2,0,0" TextWrapping="Wrap">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                                                        <Style.Triggers><DataTrigger Binding="{Binding Device}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Note}" Foreground="{DynamicResource WarnBrush}" FontSize="12.5" Margin="0,4,0,0" TextWrapping="Wrap">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers><DataTrigger Binding="{Binding HasNote}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Top">
+                                            <Button Style="{StaticResource PrimaryButton}" Padding="14,7" Content="{Binding ActionText}" Click="OnItemAction"/>
+                                            <Button Style="{StaticResource SmallButton}" Margin="0,6,0,0" Content="{DynamicResource drv.btn.details}" Click="OnItemPage">
+                                                <Button.Visibility><Binding Path="HasPage"><Binding.Converter><BooleanToVisibilityConverter/></Binding.Converter></Binding></Button.Visibility>
+                                            </Button>
                                         </StackPanel>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Button x:Name="WuOpenBtn" Visibility="Collapsed" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Padding="16,9" Margin="0,12,0,0" Content="{DynamicResource drv.btn.install}" Click="OnOpenOptional"/>
-                    <StackPanel x:Name="VendorBox" Visibility="Collapsed" Orientation="Horizontal" Margin="0,12,0,0">
-                        <TextBlock Text="{DynamicResource drv.vendor.t}" Style="{StaticResource Sub}" FontSize="13" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                        <Button x:Name="VendorBtn" Style="{StaticResource SmallButton}" Click="OnVendor"/>
+                    <StackPanel x:Name="RunBox" Visibility="Collapsed" Margin="0,12,0,2">
+                        <TextBlock x:Name="RunText" Style="{StaticResource Sub}" FontSize="13" TextWrapping="Wrap"/>
+                        <ProgressBar x:Name="RunBar" Style="{StaticResource SlimProgress}" IsIndeterminate="True" Height="6" Margin="0,10,0,0"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button x:Name="WuAllBtn" Visibility="Collapsed" Style="{StaticResource PrimaryButton}" Padding="16,9" Margin="0,0,8,0" Content="{DynamicResource drv.btn.all}" Click="OnInstallAllWu"/>
+                        <Button x:Name="WuOpenBtn" Visibility="Collapsed" Style="{StaticResource SecondaryButton}" Padding="16,9" Content="{DynamicResource drv.btn.optional}" Click="OnOpenOptional"/>
+                    </StackPanel>
+                    <TextBlock Text="{DynamicResource drv.safe}" Style="{StaticResource Muted}" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== BIOS / UEFI и плата ===== -->
+            <Border Style="{StaticResource FlatCard}" Padding="18,15" Margin="0,0,0,10">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="{DynamicResource drv.fw.t}" Style="{StaticResource CapTitle}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="FwSummary" Grid.Column="1" HorizontalAlignment="Right" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </Grid>
+                    <TextBlock x:Name="FwModel" FontWeight="SemiBold" FontSize="15" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                    <ItemsControl x:Name="FwRows" Margin="0,6,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type core:HwRow}">
+                                <Grid Margin="0,3,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="170"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Label}" Style="{StaticResource Muted}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="FwNote" Style="{StaticResource Sub}" FontSize="13.5" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                    <Border Background="{DynamicResource WarnSoftBrush}" CornerRadius="8" Padding="12,10" Margin="0,10,0,0">
+                        <TextBlock Text="{DynamicResource drv.fw.warn}" Foreground="{DynamicResource TextBrush}" FontSize="13" TextWrapping="Wrap"/>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button x:Name="FwPageBtn" Visibility="Collapsed" Style="{StaticResource SecondaryButton}" Padding="16,9" Margin="0,0,8,0" Click="OnFwPage"/>
+                        <Button x:Name="FwCopyBtn" Style="{StaticResource SecondaryButton}" Padding="16,9" Content="{DynamicResource drv.fw.copy}" Click="OnFwCopy"/>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -84,7 +140,11 @@
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <TextBlock Text="{DynamicResource drv.inst.t}" Style="{StaticResource CapTitle}" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="InstCount" Grid.Column="1" HorizontalAlignment="Right" Style="{StaticResource Muted}"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <CheckBox x:Name="ShowWin" Style="{StaticResource ModernCheck}" VerticalAlignment="Center" Click="OnShowWin"/>
+                            <TextBlock x:Name="ShowWinText" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,16,0" Cursor="Hand" MouseLeftButtonUp="OnShowWinText"/>
+                            <TextBlock x:Name="InstCount" Style="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </Grid>
                     <TextBlock Text="{DynamicResource drv.inst.d}" Style="{StaticResource Sub}" FontSize="13" Margin="0,6,0,2"/>
                     <TextBlock x:Name="InstBusy" Text="{DynamicResource drv.inst.busy}" Style="{StaticResource Sub}" Margin="0,8,0,0"/>
@@ -93,7 +153,7 @@
                             <DataTemplate DataType="{x:Type core:DriverRow}">
                                 <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,9" Margin="0,4,0,0">
                                     <Grid>
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="290"/><ColumnDefinition Width="130"/></Grid.ColumnDefinitions>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="270"/><ColumnDefinition Width="165"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <StackPanel Margin="0,0,12,0">
                                             <TextBlock Text="{Binding Device}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Device}"/>
                                             <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis">
@@ -101,7 +161,7 @@
                                             </TextBlock>
                                         </StackPanel>
                                         <TextBlock Grid.Column="1" Text="{Binding Line}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Line}"/>
-                                        <TextBlock Grid.Column="2" Text="{Binding AgeText}" FontSize="13" VerticalAlignment="Center">
+                                        <TextBlock Grid.Column="2" Text="{Binding AgeText}" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0" ToolTip="{Binding AgeText}">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="Foreground" Value="{DynamicResource SubTextBrush}"/>
@@ -114,6 +174,9 @@
                                                 </Style>
                                             </TextBlock.Style>
                                         </TextBlock>
+                                        <Button Grid.Column="3" Style="{StaticResource SmallButton}" Content="{Binding PageText}" ToolTip="{Binding PageTip}" Click="OnRowPage" VerticalAlignment="Center" MinWidth="96">
+                                            <Button.Visibility><Binding Path="HasPage"><Binding.Converter><BooleanToVisibilityConverter/></Binding.Converter></Binding></Button.Visibility>
+                                        </Button>
                                     </Grid>
                                 </Border>
                             </DataTemplate>

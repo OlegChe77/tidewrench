@@ -10,6 +10,7 @@ foreach ($page in $Pages) {
     # «Обзор»: график копит историю — ждём минуту и показываем диапазон «1 мин», чтобы линия заполнила график
     if ($page -eq 'overview') { $a += @('--range', '1'); $a[$a.IndexOf('7000')] = '63000' }
     if ($page -eq 'disk' -or $page -eq 'large') { $a += @('--scan', "`"$Scan`""); $a[$a.IndexOf('7000')] = '30000' }
+    if ($page -eq 'drivers') { $a[$a.IndexOf('7000')] = '45000' }
     if ($page -eq 'dup') { $a += @('--scan', "`"$Scan`""); $a[$a.IndexOf('7000')] = '20000' }
     $p = Start-Process -FilePath "bin\Release\net48\Tidewrench.exe" -ArgumentList $a -PassThru -WorkingDirectory $root
     if (-not $p.WaitForExit(90000)) { $p.Kill(); "killed $page" }

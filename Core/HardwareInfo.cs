@@ -52,7 +52,7 @@ namespace Tidewrench.Core
     public static class HardwareInfo
     {
         // ---------- помощники ----------
-        static List<Dictionary<string, object>> Query(string wql, string ns = @"root\cimv2")
+        internal static List<Dictionary<string, object>> Query(string wql, string ns = @"root\cimv2")
         {
             var res = new List<Dictionary<string, object>>();
             try
@@ -71,16 +71,16 @@ namespace Tidewrench.Core
             return res;
         }
 
-        static string S(Dictionary<string, object> d, string k)
+        internal static string S(Dictionary<string, object> d, string k)
         {
             object v; return d.TryGetValue(k, out v) && v != null ? Regex.Replace(Convert.ToString(v).Trim(), @"\s{2,}", " ") : "";
         }
-        static long LN(Dictionary<string, object> d, string k)
+        internal static long LN(Dictionary<string, object> d, string k)
         {
             object v; if (!d.TryGetValue(k, out v) || v == null) return 0;
             try { return Convert.ToInt64(v); } catch { return 0; }
         }
-        static DateTime? Dt(Dictionary<string, object> d, string k)
+        internal static DateTime? Dt(Dictionary<string, object> d, string k)
         {
             object v; if (!d.TryGetValue(k, out v) || v == null) return null;
             try { return ManagementDateTimeConverter.ToDateTime(Convert.ToString(v)); } catch { return null; }
@@ -166,7 +166,7 @@ namespace Tidewrench.Core
         }
 
         [System.Runtime.InteropServices.DllImport("kernel32.dll")]
-        static extern bool GetFirmwareType(out uint type);      // 1 — BIOS (Legacy), 2 — UEFI
+        internal static extern bool GetFirmwareType(out uint type);      // 1 — BIOS (Legacy), 2 — UEFI
 
         // ---------- оперативная память ----------
         static HwCard Ram()

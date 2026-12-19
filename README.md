@@ -26,7 +26,7 @@
 
 # Tidewrench
 
-A small Windows program for ordinary people: check how healthy your PC is, clean it safely, see what fills the disk, find big files and duplicates, and tame startup programs. No installer, no account, nothing is sent anywhere. The interface is in English and Russian (switch in the sidebar).
+A small Windows program for ordinary people: check how healthy your PC is, clean it safely, see what fills the disk, find big files and duplicates, and tame startup programs. No installer, no account, no telemetry (the only network requests are the update check and the driver search). The interface is in English and Russian (switch in the sidebar).
 
 ![Overview](docs/img/overview-en.png)
 
@@ -39,13 +39,16 @@ A small Windows program for ordinary people: check how healthy your PC is, clean
 - **Tidy up**: empty folders and broken shortcuts.
 - **Startup**: turn programs off and on without deleting anything (reversible). With administrator rights it also shows the Windows boot time.
 - **Disks**: health, wear and temperature of physical drives.
-- **Hardware and drivers**: live sensors, a list of components, installed drivers, a 15 second processor test. It can look for new drivers through Windows Update but installs nothing on its own.
+- **Hardware**: live sensors, a list of components, a 15 second processor test.
+- **Drivers and BIOS**: every device with its driver version and date, plus the BIOS/UEFI version, date and board model. It looks for newer drivers in Windows Update and, for NVIDIA graphics, on NVIDIA's own service, and installs them with a button (confirmation, restore point, signature check). For everything else it opens the maker's official download page. The BIOS is never flashed by the program.
 - **Reminder** to clean up (optional, a Task Scheduler task that only shows a notification) and an **HTML report**.
 - **Updates**: the program checks GitHub for a new release at start and offers to update.
 
 | Cleanup | Disk map | Hardware |
 |---|---|---|
 | ![Cleanup](docs/img/clean-en.png) | ![Disk map](docs/img/disk-en.png) | ![Hardware](docs/img/hw-en.png) |
+
+![Drivers and BIOS](docs/img/drivers-en.png)
 
 ## Requirements
 
@@ -62,6 +65,8 @@ Your settings are stored in `%AppData%\Tidewrench`. Updates do not touch them.
 
 ## Heads-up
 
+- **Drivers: what is automatic and what is not.** Automatic search and in-app install: **Windows Update** (any driver it offers, except firmware and updates that need a license agreement) and **NVIDIA GeForce** (the version comes from NVIDIA's public driver lookup, the installer from `download.nvidia.com`). Intel, AMD, Realtek, Qualcomm, MediaTek, Broadcom and the board and laptop makers (ASUS, MSI, GIGABYTE, ASRock, Dell, HP, Lenovo, Acer) offer no public way for a program to check versions, so for them the program shows the official download page and the exact model to look for; it does not guess model-specific addresses. Only HTTPS and an explicit allow-list of domains are used (`Core/Trust.cs`), and every redirect is checked again. Nothing is installed without your confirmation, a downloaded installer must carry a valid digital signature of the expected publisher, and a restore point is created first. The queries carry only the graphics card's catalog name and the Windows version, never serial numbers or IDs of yours. Installing needs administrator rights (the program offers to restart).
+- **BIOS/UEFI is information only.** The program shows the version, date and board model and links to the maker's page. Flashing a BIOS is risky (a power cut halfway can leave the PC unable to start), so it is left to you.
 - **The exe is not code-signed.** Windows SmartScreen or Defender may warn about an "unknown publisher". The program is small and its source is in this repository; if you would rather not trust a binary, build it yourself (below).
 - **CPU and motherboard temperatures** are read only when the program runs **as administrator** and the free open-source, signed **PawnIO** driver is installed. The program offers to install it with a button on the Hardware page (it downloads the official installer, checks its signature and starts it). Without this everything else works; you still get load, frequency, GPU data via Windows counters and `nvidia-smi`, and disk data.
 - Two cleanup categories (Windows update cache and `Windows\Temp`) and the boot time need administrator rights; the program shows a restart button when they are needed.

@@ -197,43 +197,7 @@ namespace Tidewrench.Core
             catch (Exception e) { return Loc.L("drv.setup.fail", e.Message); }
         }
 
-        // ---- проверка электронной подписи файла (WinVerifyTrust) ----
-        static bool IsSignedOk(string path)
-        {
-            try
-            {
-                var fi = new WINTRUST_FILE_INFO { cbStruct = Marshal.SizeOf(typeof(WINTRUST_FILE_INFO)), pcwszFilePath = path };
-                IntPtr pf = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(WINTRUST_FILE_INFO)));
-                try
-                {
-                    Marshal.StructureToPtr(fi, pf, false);
-                    var data = new WINTRUST_DATA { cbStruct = Marshal.SizeOf(typeof(WINTRUST_DATA)), dwUIChoice = 2, dwUnionChoice = 1, pFile = pf, dwStateAction = 0, fdwRevocationChecks = 0 };
-                    var action = new Guid("{00AAC56B-CD44-11d0-8CC2-00C04FC295EE}");
-                    int r = WinVerifyTrust(new IntPtr(-1), ref action, ref data);
-                    if (r != 0) return false;
-                }
-                finally { Marshal.FreeHGlobal(pf); }
-                // подпись верна — проверяем, что подписал именно автор драйвера
-                var cert = new X509Certificate2(X509Certificate.CreateFromSignedFile(path));
-                return cert.Subject.IndexOf("namazso", StringComparison.OrdinalIgnoreCase) >= 0 || cert.Subject.IndexOf("PawnIO", StringComparison.OrdinalIgnoreCase) >= 0;
-            }
-            catch { return false; }
-        }
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        struct WINTRUST_FILE_INFO { public int cbStruct; public string pcwszFilePath; public IntPtr hFile; public IntPtr pgKnownSubject; }
-
-        [StructLayout(LayoutKind.Sequential)]
-        struct WINTRUST_DATA
-        {
-            public int cbStruct; public IntPtr pPolicyCallbackData, pSIPClientData;
-            public int dwUIChoice, fdwRevocationChecks, dwUnionChoice;
-            public IntPtr pFile;
-            public int dwStateAction; public IntPtr hWVTStateData; public IntPtr pwszURLReference;
-            public int dwProvFlags, dwUIContext;
-        }
-
-        [DllImport("wintrust.dll", CharSet = CharSet.Unicode)]
-        static extern int WinVerifyTrust(IntPtr hwnd, ref Guid action, ref WINTRUST_DATA data);
+        // Подпись проверяет общий класс Authenticode (Core\Trust.cs): подпись Windows верна и подписал автор драйвера.
+        static bool IsSignedOk(string path) { return Authenticode.SignedBy(path, "namazso", "PawnIO"); }
     }
 }
