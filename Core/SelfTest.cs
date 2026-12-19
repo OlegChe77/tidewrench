@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -169,6 +169,63 @@ namespace Tidewrench.Core
                 check("drivers: installed list is read", drv.Count > 0);
                 check("drivers: nvidia vendor link", Drivers.VendorUrl("NVIDIA GeForce RTX 3070") != null && Drivers.VendorUrl("Unknown X") == null);
 
+                // --- Драйверы: белый список, подписи, оборудование, BIOS, поиск ---
+                check("trust: official https pages pass", Trusted.IsPage("https://www.nvidia.com/Download/index.aspx") && Trusted.IsPage("https://support.hp.com/") && Trusted.IsPage("https://www.asus.com/support/"));
+                check("trust: http is rejected", !Trusted.IsPage("http://www.nvidia.com/") && !Trusted.IsDownload("http://us.download.nvidia.com/a.exe"));
+                check("trust: look-alike domains are rejected", !Trusted.IsPage("https://nvidia.com.evil.example/") && !Trusted.IsPage("https://evilnvidia.com/") && !Trusted.IsPage("https://example.com/nvidia.com") && !Trusted.IsPage("https://nvidia.com@evil.example/"));
+                check("trust: login, port, IP address and non-http are rejected", !Trusted.IsPage("https://user:pw@www.nvidia.com/") && !Trusted.IsPage("https://www.nvidia.com:8443/") && !Trusted.IsPage("https://1.2.3.4/") && !Trusted.IsPage("ftp://www.nvidia.com/") && !Trusted.IsPage("file:///C:/Windows/notepad.exe") && !Trusted.IsPage("javascript:alert(1)") && !Trusted.IsPage("") && !Trusted.IsPage(null));
+                check("trust: downloads only from download.nvidia.com", Trusted.IsDownload("https://us.download.nvidia.com/Windows/1/a.exe") && !Trusted.IsDownload("https://www.nvidia.com/a.exe") && !Trusted.IsDownload("https://www.intel.com/a.exe") && !Trusted.IsDownload("https://download.nvidia.com.evil.example/a.exe"));
+                check("trust: only the two NVIDIA services answer queries", Trusted.IsApi("https://gfwsl.geforce.com/x") && Trusted.IsApi("https://www.nvidia.com/x") && !Trusted.IsApi("https://www.amd.com/x") && !Trusted.IsApi("https://sub.www.nvidia.com/x"));
+                {
+                    bool blocked1 = false, blocked2 = false, blocked3 = false;
+                    try { Trusted.GetString("https://example.com/"); } catch (System.Security.SecurityException) { blocked1 = true; } catch { }
+                    try { Trusted.Download("https://example.com/a.exe", Path.Combine(Path.GetTempPath(), "tw-never.exe"), null, 0, System.Threading.CancellationToken.None); } catch (System.Security.SecurityException) { blocked2 = true; } catch { }
+                    try { Trusted.GetString("http://www.nvidia.com/"); } catch (System.Security.SecurityException) { blocked3 = true; } catch { }
+                    check("trust: foreign and http addresses are refused before any request", blocked1 && blocked2 && blocked3 && !File.Exists(Path.Combine(Path.GetTempPath(), "tw-never.exe")));
+                }
+                {
+                    var vf = typeof(Vendors).GetFields().Where(f => f.FieldType == typeof(Vendor)).Select(f => (Vendor)f.GetValue(null)).ToList();
+                    check("vendors: every official page is on the allow-list (" + vf.Count + " vendors)", vf.Count > 10 && vf.Where(v => v.Url != null).All(v => Trusted.IsPage(v.Url)));
+                    check("vendors: chip and board makers are recognised", Vendors.OfDevice(new[] { "PCI\\VEN_10DE&DEV_2484" }, "") == Vendors.Nvidia && Vendors.OfDevice(new[] { "USB\\VID_0BDA&PID_8153" }, "") == Vendors.Realtek
+                        && Vendors.OfDevice(null, "Intel Corporation") == Vendors.Intel && Vendors.OfBoard("ASUSTeK COMPUTER INC.") == Vendors.Asus && Vendors.OfBoard("Micro-Star International Co., Ltd.") == Vendors.Msi && Vendors.OfBoard("LENOVO") == Vendors.Lenovo && Vendors.OfBoard("System manufacturer") == null);
+                }
+                check("nvidia: names and versions are converted", DriverFinder.NvName("NVIDIA GeForce RTX 3070") == "GeForce RTX 3070" && DriverFinder.NvVersion("31.0.15.3623") == "536.23" && DriverFinder.NvVersion("32.0.15.6094") == "560.94" && DriverFinder.NvVersion("garbage") == null);
+                {
+                    string unsigned = Path.Combine(Path.GetTempPath(), "tw-unsigned.exe");
+                    File.WriteAllText(unsigned, "MZ not a real program");
+                    string win = Path.Combine(Environment.SystemDirectory, "notepad.exe");
+                    string sg = File.Exists(win) ? Authenticode.Signer(win) : null;
+                    sb.AppendLine("INFO signature of notepad.exe: " + (sg ?? "none (catalog-signed files have no embedded signer)"));
+                    check("signature: an unsigned file is rejected", Authenticode.Signer(unsigned) == null && !Authenticode.SignedBy(unsigned, "NVIDIA"));
+                    check("signature: signer names are matched exactly by CN/O", Authenticode.SubjectHas("CN=NVIDIA Corporation, O=NVIDIA Corporation, C=US", "NVIDIA") && !Authenticode.SubjectHas("CN=Evil, O=Evil, OU=NVIDIA", "NVIDIA") && !Authenticode.SubjectHas(null, "NVIDIA"));
+                    var fake = new DriverUpdate { Source = "nvidia", NewVersion = "1.0", DownloadUrl = "https://example.com/a.exe", Signer = "NVIDIA" };
+                    check("install: an offer with a foreign download address cannot be installed", !fake.CanInstall && DriverFinder.DownloadInstaller(fake, null, System.Threading.CancellationToken.None).File == null);
+                    check("install: firmware and licence-pending updates are never installed in the app", !new DriverUpdate { Source = "wu", Id = "x", IsFirmware = true }.CanInstall && !new DriverUpdate { Source = "wu", Id = "x", EulaPending = true }.CanInstall && new DriverUpdate { Source = "wu", Id = "x" }.CanInstall);
+                    try { File.Delete(unsigned); } catch { }
+                }
+                {
+                    var fw = FirmwareInfo.Read();
+                    sb.AppendLine("INFO firmware: model [" + fw.Model + "], bios [" + fw.BiosVendor + " " + fw.VersionLine + "], uefi " + fw.Uefi + ", laptop " + fw.Laptop + ", maker " + (fw.Maker == null ? "-" : fw.Maker.Name) + ", smbios " + fw.Smbios);
+                    check("firmware: BIOS version and date are read", !string.IsNullOrEmpty(fw.BiosVersion) && fw.BiosDate.HasValue);
+                    var all = Drivers.Platform(fw).Concat(Drivers.Enumerate(true)).ToList();
+                    DriverFinder.AttachPages(all, fw);
+                    sb.AppendLine("INFO inventory: " + all.Count + " rows, " + all.Count(r => r.Windows) + " from Windows, " + all.Count(r => r.HasPage) + " with an official page, " + all.Count(r => r.HardwareIds.Count > 0) + " with hardware ids; classes: " + string.Join(",", all.Select(r => r.Class).Distinct().Take(25)));
+                    check("inventory: platform rows (cpu, board, BIOS) come first", all.Count > 3 && all[0].Class == "CPU" && all.Any(r => r.Class == "BIOS" && r.Version == fw.BiosVersion));
+                    check("inventory: includes Windows drivers and hardware ids", all.Count(r => r.Windows) > 0 && all.Count(r => r.HardwareIds.Count > 0) > 0 && all.Count >= Drivers.Installed().Count);
+                    check("inventory: every page link is on the allow-list", all.All(r => !r.HasPage || Trusted.IsPage(r.PageUrl)));
+                    var rp = RestorePoint.Latest();
+                    sb.AppendLine("INFO restore points: latest " + (rp.HasValue ? rp.Value.ToString("yyyy-MM-dd HH:mm") : "none"));
+                    DriverSearch ds = null; string sErr = null;
+                    try { ds = DriverFinder.SearchAll(all); } catch (Exception e) { sErr = e.GetType().Name + ": " + e.Message; }
+                    check("search: Windows Update and NVIDIA lookups finish without exceptions", sErr == null && ds != null);
+                    if (ds != null)
+                    {
+                        sb.AppendLine("INFO search: wu " + (ds.Ok ? "ok" : "error") + ", nvidia " + (ds.Nvidia ? (ds.NvidiaError ?? "ok") : "no GeForce"));
+                        foreach (var f in ds.Found) sb.AppendLine("INFO found: [" + f.Source + "] " + f.Title + " | " + f.CurrentVersion + " -> " + f.NewVersion + " | install " + f.CanInstall + " | firmware " + f.IsFirmware);
+                        check("search: every found offer is from a known source, vendor downloads are on the allow-list", ds.Found.All(f => (f.IsWu && !string.IsNullOrEmpty(f.Id)) || (f.Source == "nvidia" && (f.DownloadUrl == null || Trusted.IsDownload(f.DownloadUrl)))));
+                    }
+                }
+
                 // --- Форматирование ---
                 check("Fmt.Size(1536) = 1,5 КБ", Fmt.Size(1536) == "1,5 КБ");
                 check("Fmt.Plural(2) = 2 файла", Fmt.Plural(2, "p.file") == "2 файла");
@@ -202,6 +259,7 @@ namespace Tidewrench.Core
                 check("en: reminder task xml is English", !System.Text.RegularExpressions.Regex.IsMatch(Reminder.BuildXml(7, @"C:\a\Tidewrench.exe"), "[А-Яа-я]"));
                 var enCats = Cleaner.CreateCategories();
                 check("en: cleanup categories are English", enCats.All(c => !System.Text.RegularExpressions.Regex.IsMatch(c.Title + c.Description, "[А-Яа-я]")));
+                check("en: driver-page strings are English", en.Keys.Cast<string>().Where(k => k.StartsWith("drv.")).All(k => !System.Text.RegularExpressions.Regex.IsMatch((string)en[k], "[А-Яа-я]")));
                 var enHw = HardwareInfo.Read();
                 check("en: hardware texts are English", enHw.Cards.All(c => !System.Text.RegularExpressions.Regex.IsMatch(c.Caption + c.Verdict + c.Note + string.Join(" ", c.Rows.Select(r => r.Label)), "[А-Яа-я]")) && enHw.Checks.All(c => !System.Text.RegularExpressions.Regex.IsMatch(c.Title + c.Value + c.Detail, "[А-Яа-я]")));
                 check("en: driver texts are English", Drivers.Installed().All(d => !System.Text.RegularExpressions.Regex.IsMatch(d.ClassText + d.AgeText + d.Line, "[А-Яа-я]")));
