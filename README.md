@@ -1,9 +1,30 @@
+<p align="center">
+  <img src="docs/img/banner-en.png" alt="Tidewrench: PC health check and safe cleanup">
+</p>
+
+<p align="center">
+  <a href="https://github.com/OlegChe77/tidewrench/releases/latest"><b>⬇ Download for Windows</b></a>
+</p>
+
+<p align="center">
+  <a href="https://dalink.to/olegche"><b>❤ Support the project</b></a> ·
+  <a href="https://t.me/PravDoruB"><b>✈ Contact (Telegram)</b></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/OlegChe77/tidewrench/releases/latest"><img src="https://img.shields.io/github/v/release/OlegChe77/tidewrench?label=version" alt="Version"></a>
+  <a href="https://github.com/OlegChe77/tidewrench/releases"><img src="https://img.shields.io/github/downloads/OlegChe77/tidewrench/total?label=downloads" alt="Downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/OlegChe77/tidewrench?label=license" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white" alt="Windows 10/11">
+  <img src="https://img.shields.io/badge/.NET%20Framework-4.8-512BD4?logo=dotnet&logoColor=white" alt=".NET Framework 4.8">
+  <img src="https://img.shields.io/badge/C%23%20%2B%20WPF-239120?logo=csharp&logoColor=white" alt="C# + WPF">
+  <a href="https://github.com/OlegChe77/tidewrench/stargazers"><img src="https://img.shields.io/github/stars/OlegChe77/tidewrench?style=flat&label=stars" alt="Stars"></a>
+  <a href="https://github.com/OlegChe77/tidewrench/commits/main"><img src="https://img.shields.io/github/last-commit/OlegChe77/tidewrench?label=last%20commit" alt="Last commit"></a>
+</p>
+
+<p align="center"><b>English</b> · <a href="README.ru.md">Русский</a></p>
+
 # Tidewrench
-
-**English** · [Русский](README.ru.md)
-
-[![Support the project](https://img.shields.io/badge/Support_the_project-dalink.to%2Folegche-e11d74?style=for-the-badge)](https://dalink.to/olegche)
-[![Contact](https://img.shields.io/badge/Contact-Telegram-26a5e4?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/PravDoruB)
 
 A small Windows program for ordinary people: check how healthy your PC is, clean it safely, see what fills the disk, find big files and duplicates, and tame startup programs. No installer, no account, nothing is sent anywhere. The interface is in English and Russian (switch in the sidebar).
 
@@ -55,6 +76,14 @@ bin\Release\net48\Tidewrench.exe --selftest out.txt   # engine check, should end
 
 C# and WPF on .NET Framework 4.8. The only third-party package is [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0) for temperatures, fans and voltages.
 
+## Support the project
+
+If the program is useful, you can support the author here: **<https://dalink.to/olegche>**
+
+## Contact
+
+Author's Telegram channel: **<https://t.me/PravDoruB>**
+
 ## License
 
-[MIT](LICENSE). LibreHardwareMonitorLib keeps its own license (MPL-2.0).
+[MIT](LICENSE). LibreHardwareMonitorLib keeps its own license (MPL-2.0). © 2026 OlegChe77.
