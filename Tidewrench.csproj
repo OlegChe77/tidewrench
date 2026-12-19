@@ -1,0 +1,56 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>10.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>Tidewrench</AssemblyName>
+    <RootNamespace>Tidewrench</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\VERSION').Trim())</Version>
+    <Product>Tidewrench</Product>
+    <Company>PravDoruB</Company>
+    <Description>Tidewrench: PC health check, safe cleanup, disk map, startup manager</Description>
+    <SatelliteResourceLanguages>ru</SatelliteResourceLanguages>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DebugType>none</DebugType>
+    <Optimize>true</Optimize>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="Microsoft.VisualBasic" />
+    <Reference Include="System.Management" />
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Web" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- LibreHardwareMonitorLib 0.9.6 ships one build per architecture; AnyCPU copies the x86 one, so the x64 build replaces it.
+       On 32-bit Windows the library does not load and HardwareMonitor falls back to Windows counters.
+       All third-party DLLs go to lib\ next to the exe (app.config: probing privatePath="lib"). -->
+  <Target Name="MoveLibs" AfterTargets="Build">
+    <Copy SourceFiles="$(NuGetPackageRoot)librehardwaremonitorlib\0.9.6\runtimes\win-x64\lib\net472\LibreHardwareMonitorLib.dll" DestinationFolder="$(OutDir)" />
+    <ItemGroup>
+      <LibDll Include="$(OutDir)*.dll" />
+    </ItemGroup>
+    <MakeDir Directories="$(OutDir)lib" />
+    <Move SourceFiles="@(LibDll)" DestinationFolder="$(OutDir)lib" />
+  </Target>
+
+  <ItemGroup>
+    <Resource Include="app.ico" />
+    <Resource Include="logo.png" />
+  </ItemGroup>
+
+</Project>

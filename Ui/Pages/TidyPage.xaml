@@ -1,0 +1,92 @@
+<UserControl x:Class="Tidewrench.Ui.Pages.TidyPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:Tidewrench.Ui">
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+        <StackPanel Margin="36,30,36,0">
+            <TextBlock Text="{DynamicResource tidy.intro}" Style="{StaticResource Sub}" Margin="0,4,0,16"/>
+        </StackPanel>
+
+        <Border x:Name="BusyPanel" Grid.Row="1" Style="{StaticResource Card}" Margin="36,0,36,24" Padding="40">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="420">
+                <TextBlock x:Name="BusyTitle" Text="{DynamicResource tidy.busy}" Style="{StaticResource H2}" HorizontalAlignment="Center"/>
+                <ProgressBar Style="{StaticResource SlimProgress}" Height="7" IsIndeterminate="True" Margin="0,16,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <Border x:Name="EmptyPanel" Grid.Row="1" Style="{StaticResource Card}" Margin="36,0,36,24" Padding="40" Visibility="Collapsed">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="440">
+                <Border Width="84" Height="84" CornerRadius="24" Background="{DynamicResource OkSoftBrush}" HorizontalAlignment="Center">
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE73E;" FontSize="38" Foreground="{DynamicResource OkBrush}"/>
+                </Border>
+                <TextBlock Text="{DynamicResource hl.smart.fine}" Style="{StaticResource H2}" HorizontalAlignment="Center" Margin="0,20,0,6"/>
+                <TextBlock x:Name="EmptyText" Text="{DynamicResource tidy.ok.d}" Style="{StaticResource Sub}" TextAlignment="Center"/>
+                <Button Style="{StaticResource SecondaryButton}" Content="{DynamicResource c.recheck}" Click="OnRescan" HorizontalAlignment="Center" Margin="0,22,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <Border x:Name="ListCard" Grid.Row="1" Style="{StaticResource Card}" Margin="36,0,36,16" Padding="0" Visibility="Collapsed">
+            <Grid>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                <Border Padding="20,12" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock x:Name="FoundText" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Style="{StaticResource GhostButton}" Content="{DynamicResource tidy.all}" Click="OnAll" Padding="12,6" Margin="0,0,6,0"/>
+                        <Button Grid.Column="2" Style="{StaticResource GhostButton}" Content="{DynamicResource c.recheck}" Click="OnRescan" Padding="12,6"/>
+                    </Grid>
+                </Border>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="List" VirtualizingStackPanel.IsVirtualizing="True">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border x:Name="rowBd" Background="Transparent" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="20,10"
+                                        Cursor="Hand" MouseLeftButtonUp="OnRowClick" ToolTip="{Binding Tip}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Style="{StaticResource ModernCheck}" IsChecked="{Binding Checked, Mode=TwoWay}" VerticalAlignment="Center" Click="OnCheck"/>
+                                        <Border Grid.Column="1" Width="38" Height="38" CornerRadius="10" Margin="14,0,14,0" Background="{DynamicResource AccentSoftBrush}">
+                                            <TextBlock Style="{StaticResource Icon}" Text="{Binding Icon}" Foreground="{DynamicResource AccentBrush}" FontSize="16"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="3" Style="{StaticResource IconButton}" Click="OnReveal" ToolTip="{DynamicResource c.reveal}">
+                                            <TextBlock Style="{StaticResource Icon}" Text="&#xED25;" FontSize="15"/>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <Trigger SourceName="rowBd" Property="IsMouseOver" Value="True"><Setter TargetName="rowBd" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <ui:UndoBar x:Name="Undo" Grid.Row="1" Margin="0,0,0,24"/>
+
+        <Border x:Name="ActionBar" Grid.Row="2" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="36,16" Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="SelText" FontSize="17" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="SelHint" Style="{StaticResource Muted}" Margin="0,2,0,0"/>
+                </StackPanel>
+                <Button x:Name="CleanBtn" Grid.Column="1" Style="{StaticResource PrimaryButton}" Click="OnClean" Padding="26,11">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE74D;" Margin="0,0,9,0" FontSize="15"/>
+                        <TextBlock Text="{DynamicResource tidy.clean}"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

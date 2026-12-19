@@ -1,0 +1,10 @@
+bin/
+obj/
+dist/
+tools/shots/
+tools/icon256.png
+tools/selftest.txt
+*.user
+.vs/
+PLAN.md
+design/
