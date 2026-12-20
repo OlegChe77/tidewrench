@@ -17,7 +17,7 @@ namespace Tidewrench.Core
         public string Tag, Url, Notes, PageUrl;
     }
 
-    /// <summary>Самообновление: сверка с GitHub releases/latest, замена файлов, перезапуск.</summary>
+    /// <summary>Самообновление: сверка с GitHub (releases/latest или, на Windows 7 / 8.1, свои релизы «win7-…»), замена файлов, перезапуск.</summary>
     public static class Updater
     {
         public const string Repo = "OlegChe77/tidewrench";
@@ -38,6 +38,13 @@ namespace Tidewrench.Core
             try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072 | (SecurityProtocolType)768 | (SecurityProtocolType)192; } catch { }
         }
 
+        /// <summary>Префикс тегов отдельной сборки для Windows 7 SP1 / 8.1: «win7-1.2.0». Такие релизы не помечаются Latest.</summary>
+        public const string Win7TagPrefix = "win7-";
+
+        /// <summary>
+        /// Есть ли новая версия. На Windows 10/11 — releases/latest (основной релиз).
+        /// На Windows 7 SP1 / 8.1 — только свои релизы с тегом «win7-…»: основные релизы для неё не смотрим.
+        /// </summary>
         public static Task<UpdateInfo> CheckAsync()
         {
             return Task.Run<UpdateInfo>(() =>
@@ -49,33 +56,72 @@ namespace Tidewrench.Core
                     {
                         wc.Headers[HttpRequestHeader.UserAgent] = "Tidewrench-Updater";
                         wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
-                        string json = wc.DownloadString("https://api.github.com/repos/" + Repo + "/releases/latest");
-                        var ser = new JavaScriptSerializer();
-                        var obj = ser.Deserialize<Dictionary<string, object>>(json);
-                        string tag = Convert.ToString(obj["tag_name"]);
-                        Version v;
-                        if (!Version.TryParse(tag.TrimStart('v', 'V'), out v)) return null;
-                        if (v <= Current) return null;
-                        var found = new List<KeyValuePair<string, string>>();
-                        var assets = obj.ContainsKey("assets") ? obj["assets"] as System.Collections.IEnumerable : null;
-                        if (assets != null)
-                            foreach (var a in assets)
-                            {
-                                var d = a as Dictionary<string, object>;
-                                if (d == null) continue;
-                                found.Add(new KeyValuePair<string, string>(Convert.ToString(d["name"]), Convert.ToString(d["browser_download_url"])));
-                            }
-                        string url = PickAsset(found, Native.IsBeforeWin10);
-                        return new UpdateInfo
+                        var ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                        string api = "https://api.github.com/repos/" + Repo + "/releases";
+                        Dictionary<string, object> rel;
+                        if (Native.IsBeforeWin10)
                         {
-                            Version = v, Tag = tag, Url = url,
-                            Notes = obj.ContainsKey("body") ? Convert.ToString(obj["body"]) : "",
-                            PageUrl = obj.ContainsKey("html_url") ? Convert.ToString(obj["html_url"]) : "https://github.com/" + Repo + "/releases"
-                        };
+                            var list = ser.Deserialize<List<Dictionary<string, object>>>(wc.DownloadString(api + "?per_page=100"));
+                            rel = PickWin7Release(list);
+                        }
+                        else rel = ser.Deserialize<Dictionary<string, object>>(wc.DownloadString(api + "/latest"));
+                        return ToUpdate(rel, Current);
                     }
                 }
                 catch { return null; }
             });
+        }
+
+        /// <summary>Версия из тега: «v1.2.0» или «1.2.0» — основной релиз, «win7-1.2.0» — Win7-сборка.</summary>
+        public static Version TagVersion(string tag, bool win7)
+        {
+            if (tag == null) return null;
+            if (win7)
+            {
+                if (!tag.StartsWith(Win7TagPrefix, StringComparison.OrdinalIgnoreCase)) return null;
+                tag = tag.Substring(Win7TagPrefix.Length);
+            }
+            Version v;
+            return Version.TryParse(tag.TrimStart('v', 'V'), out v) ? v : null;
+        }
+
+        /// <summary>Самый новый опубликованный (не черновик) релиз с тегом «win7-…»; если таких нет — null.</summary>
+        public static Dictionary<string, object> PickWin7Release(IEnumerable<Dictionary<string, object>> releases)
+        {
+            Dictionary<string, object> best = null; Version bestV = null;
+            if (releases == null) return null;
+            foreach (var r in releases)
+            {
+                if (r == null || (r.ContainsKey("draft") && Convert.ToBoolean(r["draft"]))) continue;
+                var v = TagVersion(r.ContainsKey("tag_name") ? Convert.ToString(r["tag_name"]) : null, true);
+                if (v != null && (bestV == null || v > bestV)) { best = r; bestV = v; }
+            }
+            return best;
+        }
+
+        /// <summary>Релиз GitHub → обновление, если его версия новее текущей; иначе null.</summary>
+        public static UpdateInfo ToUpdate(Dictionary<string, object> rel, Version current)
+        {
+            if (rel == null || !rel.ContainsKey("tag_name")) return null;
+            string tag = Convert.ToString(rel["tag_name"]);
+            bool win7 = tag.StartsWith(Win7TagPrefix, StringComparison.OrdinalIgnoreCase);
+            Version v = TagVersion(tag, win7);
+            if (v == null || v <= current) return null;
+            var found = new List<KeyValuePair<string, string>>();
+            var assets = rel.ContainsKey("assets") ? rel["assets"] as System.Collections.IEnumerable : null;
+            if (assets != null)
+                foreach (var a in assets)
+                {
+                    var d = a as Dictionary<string, object>;
+                    if (d == null) continue;
+                    found.Add(new KeyValuePair<string, string>(Convert.ToString(d["name"]), Convert.ToString(d["browser_download_url"])));
+                }
+            return new UpdateInfo
+            {
+                Version = v, Tag = tag, Url = PickAsset(found),
+                Notes = rel.ContainsKey("body") ? Convert.ToString(rel["body"]) : "",
+                PageUrl = rel.ContainsKey("html_url") ? Convert.ToString(rel["html_url"]) : "https://github.com/" + Repo + "/releases"
+            };
         }
 
         /// <summary>Скачивает релиз, подменяет файлы и перезапускает программу. Возвращает текст ошибки или null.</summary>
@@ -121,17 +167,10 @@ namespace Tidewrench.Core
             catch (Exception e) { return Loc.L("upd.fail", e.Message); }
         }
 
-        /// <summary>
-        /// Какой архив релиза качать: до Windows 10 — сборку «Tidewrench-win7-…zip», если она есть; иначе — первый .zip без «-win7».
-        /// Имя начинается с «Tidewrench-win7-»: GitHub отдаёт файлы по алфавиту, а версии 1.0–1.1 берут первый .zip — им нужен основной.
-        /// Пары: имя файла → ссылка. Если подходящего нет — любой .zip, если и его нет — null.
-        /// </summary>
-        public static string PickAsset(IList<KeyValuePair<string, string>> assets, bool legacy)
+        /// <summary>Какой архив релиза качать: первый .zip (пары: имя файла → ссылка). Если .zip нет — null.</summary>
+        public static string PickAsset(IList<KeyValuePair<string, string>> assets)
         {
-            Func<string, bool> zip = n => n != null && n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
-            Func<string, bool> win7 = n => n.IndexOf("-win7", StringComparison.OrdinalIgnoreCase) >= 0;
-            foreach (var a in assets) if (zip(a.Key) && win7(a.Key) == legacy) return a.Value;
-            foreach (var a in assets) if (zip(a.Key)) return a.Value;
+            foreach (var a in assets) if (a.Key != null && a.Key.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return a.Value;
             return null;
         }
 

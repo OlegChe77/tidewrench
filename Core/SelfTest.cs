@@ -102,14 +102,18 @@ namespace Tidewrench.Core
                 check("reg: registry is no longer a cleanup category", !cats.Any(c => c.Id.StartsWith("reg")));
 
                 // --- Windows 7 ---
-                var asl = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, string>> {
-                    new System.Collections.Generic.KeyValuePair<string, string>("Tidewrench-9.0.0.zip", "main"),
-                    new System.Collections.Generic.KeyValuePair<string, string>("Tidewrench-win7-9.0.0.zip", "win7") };
-                check("win7: updater picks the main zip on Windows 10 and the win7 zip before it; main sorts first by name",
-                    string.CompareOrdinal(asl[0].Key, asl[1].Key) < 0 &&
-                    Updater.PickAsset(asl, false) == "main" && Updater.PickAsset(asl, true) == "win7"
-                    && Updater.PickAsset(new[] { asl[1], asl[0] }, false) == "main" && Updater.PickAsset(new[] { asl[0] }, true) == "main"
-                    && Updater.PickAsset(new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, string>>(), true) == null);
+                Func<string, bool, string, System.Collections.Generic.Dictionary<string, object>> relOf = (tag, draft, file) =>
+                    new System.Collections.Generic.Dictionary<string, object> { { "tag_name", tag }, { "draft", draft },
+                        { "assets", new object[] { new System.Collections.Generic.Dictionary<string, object> { { "name", file }, { "browser_download_url", "u:" + file } } } } };
+                var rels = new[] { relOf("v9.0.0", false, "Tidewrench-9.0.0.zip"), relOf("win7-8.0.0", true, "Tidewrench-win7-8.0.0.zip"),
+                    relOf("win7-1.10.0", false, "Tidewrench-win7-1.10.0.zip"), relOf("win7-1.9.0", false, "Tidewrench-win7-1.9.0.zip") };
+                var w7 = Updater.ToUpdate(Updater.PickWin7Release(rels), new Version(1, 2, 0));
+                var mainUpd = Updater.ToUpdate(rels[0], new Version(1, 2, 0));
+                check("win7: updater on Windows 7 takes only its own win7-* releases (newest, no drafts), main releases only v*",
+                    w7 != null && w7.Version == new Version(1, 10, 0) && w7.Url == "u:Tidewrench-win7-1.10.0.zip"
+                    && mainUpd != null && mainUpd.Url == "u:Tidewrench-9.0.0.zip"
+                    && Updater.PickWin7Release(new[] { rels[0] }) == null && Updater.ToUpdate(rels[2], new Version(1, 10, 0)) == null
+                    && Updater.TagVersion("win7-1.2.0", false) == null);
                 string sk = @"Software\Tidewrench-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 8);
                 using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(sk + @"\Run")) k.SetValue("app", @"%SystemRoot%\x.exe /min", Microsoft.Win32.RegistryValueKind.ExpandString);
                 bool mv1 = StartupManager.MoveValue(Microsoft.Win32.RegistryHive.CurrentUser, sk + @"\Run", sk + @"\Off", "app");
