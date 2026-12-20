@@ -51,6 +51,7 @@
   <ItemGroup>
     <Resource Include="app.ico" />
     <Resource Include="logo.png" />
+    <Resource Include="Fonts\TidewrenchIcons.ttf" />
   </ItemGroup>
 
 </Project>

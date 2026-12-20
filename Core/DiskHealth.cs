@@ -67,10 +67,12 @@ namespace Tidewrench.Core
         public static List<DiskCard> Read()
         {
             var list = new List<DiskCard>();
+            bool storage = false;      // есть ли хранилище Storage в WMI (с Windows 8)
             try
             {
                 var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
                 scope.Connect();
+                storage = true;
                 var letters = ReadLetters();
                 using (var s = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM MSFT_PhysicalDisk")))
                     foreach (ManagementObject o in s.Get())
@@ -88,6 +90,39 @@ namespace Tidewrench.Core
                         c.Level = hs == 2 ? Level.Bad : hs == 1 ? Level.Warn : Level.Ok;
                         c.HwLevel = c.Level;
                         ReadCounters(o, c);
+                        Judge(c);
+                        list.Add(c);
+                    }
+            }
+            catch { }
+            if (!storage) list = ReadLegacy();
+            return list;
+        }
+
+        /// <summary>
+        /// Windows 7: хранилища Storage в WMI ещё нет, берём Win32_DiskDrive. Износа и температуры там нет,
+        /// а состояние — то, что сообщает SMART диска (Status: OK / Pred Fail / Degraded).
+        /// </summary>
+        public static List<DiskCard> ReadLegacy()
+        {
+            var list = new List<DiskCard>();
+            try
+            {
+                var letters = ReadLetters();
+                using (var s = new ManagementObjectSearcher("SELECT Index, Model, Size, InterfaceType, MediaType, Status FROM Win32_DiskDrive"))
+                    foreach (ManagementObject o in s.Get())
+                    {
+                        var c = new DiskCard();
+                        c.Model = (Convert.ToString(o["Model"]) ?? L("dh.kind.disk")).Trim();
+                        c.Size = Convert.ToInt64(o["Size"] ?? 0);
+                        string bus = Convert.ToString(o["InterfaceType"]) ?? "", media = Convert.ToString(o["MediaType"]) ?? "", m = c.Model.ToUpperInvariant();
+                        c.Kind = m.Contains("NVME") ? "NVMe SSD" : m.Contains("SSD") ? "SSD" :
+                                 bus.Equals("USB", StringComparison.OrdinalIgnoreCase) || media.StartsWith("Removable", StringComparison.OrdinalIgnoreCase) ? "USB" : "DISK";
+                        string lt; if (letters.TryGetValue(Convert.ToString(o["Index"]), out lt)) c.Letters = lt;
+                        string st = (Convert.ToString(o["Status"]) ?? "").Trim();
+                        c.Level = st.Equals("Pred Fail", StringComparison.OrdinalIgnoreCase) ? Level.Bad :
+                                  st.Length == 0 || st.Equals("OK", StringComparison.OrdinalIgnoreCase) ? Level.Ok : Level.Warn;
+                        c.HwLevel = c.Level;
                         Judge(c);
                         list.Add(c);
                     }

@@ -55,6 +55,7 @@
 
 - Windows 10 версии 1903 и новее или Windows 11, 64-разрядная.
 - .NET Framework 4.8. В Windows 10 1903+ и Windows 11 он уже встроен. На более старой Windows 10 и на Windows 7 его нужно доустановить.
+- **Windows 7 SP1 и 8.1**: скачайте из релиза `Tidewrench-<версия>-win7.zip` (внутри короткая памятка). Диски показывают состояние SMART без износа и температуры, а отключённые программы автозагрузки переносятся в резервный раздел реестра или папку: выключателя для этого в этих версиях Windows нет.
 
 ## Как запустить
 
@@ -80,7 +81,7 @@ powershell -File tools\build.ps1 # dist\Tidewrench-<версия>.zip
 bin\Release\net48\Tidewrench.exe --selftest out.txt   # проверка движка, в конце должно быть ALL OK
 ```
 
-C# и WPF на .NET Framework 4.8. Единственный сторонний пакет: [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0) для температур, вентиляторов и напряжений.
+C# и WPF на .NET Framework 4.8. Единственный сторонний пакет: [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0) для температур, вентиляторов и напряжений. В Windows 7 и 8.1 значки берутся из [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (MIT, `Fonts/`).
 
 ## Помощь проекту
 

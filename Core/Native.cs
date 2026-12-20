@@ -87,6 +87,12 @@ namespace Tidewrench.Core
         [DllImport("dwmapi.dll")]
         public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
+        /// <summary>Windows 7 и старше (6.1 и ниже): нет StartupApproved, хранилища Storage в WMI и шрифта Segoe MDL2 Assets.</summary>
+        public static bool IsLegacyOs { get { return Environment.OSVersion.Version < new Version(6, 2); } }
+
+        /// <summary>До Windows 10: нет страниц ms-settings.</summary>
+        public static bool IsBeforeWin10 { get { return Environment.OSVersion.Version.Major < 10; } }
+
         public static void SetDarkTitleBar(IntPtr hwnd, bool dark)
         {
             try

@@ -53,6 +53,7 @@ namespace Tidewrench
                 if (!created) { Shutdown(); return; }
             }
             base.OnStartup(e);
+            UseIconFallback();
             Settings = Settings.Load();
             ApplyLanguage(ArgValue("--lang") ?? Settings.Lang, false);
             string forceTheme = ArgValue("--theme");
@@ -60,6 +61,24 @@ namespace Tidewrench
             var w = new MainWindow();
             MainWindow = w;
             w.Show();
+        }
+
+        /// <summary>В Windows 7 и 8.1 нет шрифта Segoe MDL2 Assets — значки берутся из встроенного Fonts/TidewrenchIcons.ttf.</summary>
+        public static bool UseIconFallback()
+        {
+            try
+            {
+                bool force = Args.Contains("--legacy-icons");     // проверить запасные значки на Windows 10/11
+                if (!force && System.Windows.Media.Fonts.SystemFontFamilies.Any(f => f.Source == "Segoe MDL2 Assets" || f.Source == "Segoe Fluent Icons")) return false;
+                Current.Resources["IconFont"] = IconFallbackFont();
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public static System.Windows.Media.FontFamily IconFallbackFont()
+        {
+            return new System.Windows.Media.FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Tidewrench Icons");
         }
 
         static async void RunRemind()

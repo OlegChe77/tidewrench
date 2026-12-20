@@ -25,6 +25,7 @@ namespace Tidewrench.Core
         public RegistryHive Hive;
         public string KeyPath;       // ...\Run
         public string ApprovedKey;   // ...\StartupApproved\Run | Run32 | StartupFolder
+        public string Folder;        // папка автозагрузки (для файла); в Windows 7 отключённый файл лежит в резервной папке
         public string ValueName;     // имя значения (для файла — имя файла)
 
         public string AdviceText
@@ -47,6 +48,8 @@ namespace Tidewrench.Core
         const string RunPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string Run32Path = @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run";
         const string ApprovedBase = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
+        // Windows 7 не знает StartupApproved: отключённая запись переносится сюда (в тот же куст), а файл — в резервную папку
+        public const string LegacyBase = @"Software\Tidewrench\DisabledStartup\";
 
         public static List<StartupItem> Load()
         {
@@ -77,32 +80,62 @@ namespace Tidewrench.Core
                             ApprovedKey = ApprovedBase + approvedName, ValueName = name
                         };
                         Describe(it, name);
-                        it.Enabled = ReadEnabled(it);
+                        it.Enabled = Native.IsLegacyOs || ReadEnabled(it);
                         list.Add(it);
                     }
                 }
+                if (Native.IsLegacyOs)
+                    using (var bk = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64))
+                    using (var k = bk.OpenSubKey(LegacyBase + approvedName))
+                    {
+                        if (k == null) return;
+                        foreach (var name in k.GetValueNames())
+                        {
+                            var cmd = Convert.ToString(k.GetValue(name));
+                            if (string.IsNullOrWhiteSpace(cmd)) continue;
+                            var it = new StartupItem
+                            {
+                                Name = name, Command = cmd, Source = source, Hive = hive, KeyPath = path,
+                                ApprovedKey = ApprovedBase + approvedName, ValueName = name, Enabled = false
+                            };
+                            Describe(it, name);
+                            list.Add(it);
+                        }
+                    }
             }
             catch { }
+        }
+
+        static string LegacyFolder(RegistryHive hive)
+        {
+            var root = hive == RegistryHive.LocalMachine ? Environment.SpecialFolder.CommonApplicationData : Environment.SpecialFolder.ApplicationData;
+            return Path.Combine(Environment.GetFolderPath(root), "Tidewrench", "DisabledStartup", "StartupFolder");
         }
 
         static void AddFolder(List<StartupItem> list, string folder, string source)
         {
             try
             {
-                if (!Directory.Exists(folder)) return;
-                foreach (var f in Directory.GetFiles(folder))
+                var hive = folder == Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup) ? RegistryHive.LocalMachine : RegistryHive.CurrentUser;
+                var dirs = new List<string> { folder };
+                if (Native.IsLegacyOs) dirs.Add(LegacyFolder(hive));
+                foreach (var dir in dirs)
                 {
-                    string fn = Path.GetFileName(f);
-                    if (fn.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
-                    var it = new StartupItem
+                    if (!Directory.Exists(dir)) continue;
+                    bool off = dir != folder;
+                    foreach (var f in Directory.GetFiles(dir))
                     {
-                        Name = fn, Command = f, Source = source,
-                        Hive = folder == Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup) ? RegistryHive.LocalMachine : RegistryHive.CurrentUser,
-                        ApprovedKey = ApprovedBase + "StartupFolder", ValueName = fn
-                    };
-                    Describe(it, Path.GetFileNameWithoutExtension(fn));
-                    it.Enabled = ReadEnabled(it);
-                    list.Add(it);
+                        string fn = Path.GetFileName(f);
+                        if (fn.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
+                        var it = new StartupItem
+                        {
+                            Name = fn, Command = f, Source = source, Hive = hive, Folder = folder,
+                            ApprovedKey = ApprovedBase + "StartupFolder", ValueName = fn
+                        };
+                        Describe(it, Path.GetFileNameWithoutExtension(fn));
+                        it.Enabled = off ? false : Native.IsLegacyOs || ReadEnabled(it);
+                        list.Add(it);
+                    }
                 }
             }
             catch { }
@@ -175,6 +208,7 @@ namespace Tidewrench.Core
 
         public static bool SetEnabled(StartupItem it, bool enabled)
         {
+            if (Native.IsLegacyOs) return SetEnabledLegacy(it, enabled);
             try
             {
                 using (var bk = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
@@ -189,6 +223,50 @@ namespace Tidewrench.Core
                 return true;
             }
             catch { return false; }
+        }
+
+        /// <summary>Windows 7: переносим запись между Run и резервным разделом (или файл между папкой автозагрузки и резервной).</summary>
+        static bool SetEnabledLegacy(StartupItem it, bool enabled)
+        {
+            try
+            {
+                if (it.KeyPath != null)
+                {
+                    string backup = LegacyBase + it.ApprovedKey.Substring(ApprovedBase.Length);
+                    if (!MoveValue(it.Hive, enabled ? backup : it.KeyPath, enabled ? it.KeyPath : backup, it.ValueName)) return false;
+                }
+                else
+                {
+                    string target = Path.Combine(enabled ? it.Folder : LegacyFolder(it.Hive), it.ValueName);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    if (File.Exists(target)) return false;
+                    File.Move(it.Command, target);
+                    it.Command = target;
+                }
+                it.Enabled = enabled;
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Переносит значение реестра из одного раздела в другой (тот же куст, 64-битное представление), сохраняя тип.</summary>
+        public static bool MoveValue(RegistryHive hive, string from, string to, string name)
+        {
+            using (var bk = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64))
+            using (var src = bk.OpenSubKey(from, true))
+            {
+                if (src == null) return false;
+                object v = src.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                if (v == null) return false;
+                var kind = src.GetValueKind(name);
+                using (var dst = bk.CreateSubKey(to))
+                {
+                    if (dst.GetValue(name) != null) return false;
+                    dst.SetValue(name, v, kind);
+                }
+                src.DeleteValue(name, false);
+                return true;
+            }
         }
     }
 }

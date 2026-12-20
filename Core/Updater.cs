@@ -56,16 +56,16 @@ namespace Tidewrench.Core
                         Version v;
                         if (!Version.TryParse(tag.TrimStart('v', 'V'), out v)) return null;
                         if (v <= Current) return null;
-                        string url = null;
+                        var found = new List<KeyValuePair<string, string>>();
                         var assets = obj.ContainsKey("assets") ? obj["assets"] as System.Collections.IEnumerable : null;
                         if (assets != null)
                             foreach (var a in assets)
                             {
                                 var d = a as Dictionary<string, object>;
                                 if (d == null) continue;
-                                string name = Convert.ToString(d["name"]);
-                                if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) { url = Convert.ToString(d["browser_download_url"]); break; }
+                                found.Add(new KeyValuePair<string, string>(Convert.ToString(d["name"]), Convert.ToString(d["browser_download_url"])));
                             }
+                        string url = PickAsset(found, Native.IsBeforeWin10);
                         return new UpdateInfo
                         {
                             Version = v, Tag = tag, Url = url,
@@ -121,9 +121,32 @@ namespace Tidewrench.Core
             catch (Exception e) { return Loc.L("upd.fail", e.Message); }
         }
 
+        /// <summary>
+        /// Какой архив релиза качать: до Windows 10 — сборку «…-win7.zip», если она есть; иначе — первый .zip без «-win7».
+        /// Пары: имя файла → ссылка. Если подходящего нет — любой .zip, если и его нет — null.
+        /// </summary>
+        public static string PickAsset(IList<KeyValuePair<string, string>> assets, bool legacy)
+        {
+            Func<string, bool> zip = n => n != null && n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+            Func<string, bool> win7 = n => n.EndsWith("-win7.zip", StringComparison.OrdinalIgnoreCase);
+            foreach (var a in assets) if (zip(a.Key) && win7(a.Key) == legacy) return a.Value;
+            foreach (var a in assets) if (zip(a.Key)) return a.Value;
+            return null;
+        }
+
         public static void Open(string url)
         {
-            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+            try
+            {
+                // страниц ms-settings до Windows 10 нет: Центр обновления открываем через панель управления
+                if (Native.IsBeforeWin10 && url.StartsWith("ms-settings:", StringComparison.OrdinalIgnoreCase))
+                {
+                    Process.Start(new ProcessStartInfo("control.exe", "/name Microsoft.WindowsUpdate") { UseShellExecute = true });
+                    return;
+                }
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            }
+            catch { }
         }
     }
 }

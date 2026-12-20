@@ -55,6 +55,7 @@ A small Windows program for ordinary people: check how healthy your PC is, clean
 
 - Windows 10 version 1903 or newer, or Windows 11, 64-bit.
 - .NET Framework 4.8. It is built into Windows 10 1903+ and Windows 11. On older Windows 10 and on Windows 7 you need to install it first.
+- **Windows 7 SP1 and 8.1**: download `Tidewrench-<version>-win7.zip` from the release (it has a short note inside). Disks show the SMART status without wear and temperature, and disabled startup programs are moved to a backup registry key or folder, because these versions of Windows have no switch for that.
 
 ## How to run
 
@@ -80,7 +81,7 @@ powershell -File tools\build.ps1 # dist\Tidewrench-<version>.zip
 bin\Release\net48\Tidewrench.exe --selftest out.txt   # engine check, should end with ALL OK
 ```
 
-C# and WPF on .NET Framework 4.8. The only third-party package is [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0) for temperatures, fans and voltages.
+C# and WPF on .NET Framework 4.8. The only third-party package is [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0) for temperatures, fans and voltages. On Windows 7 and 8.1 the icons come from [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (MIT, `Fonts/`).
 
 ## Support the project
 

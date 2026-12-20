@@ -101,6 +101,35 @@ namespace Tidewrench.Core
                 check("reg: every found entry shows its full key", regAll.All(i => i.FullKey.StartsWith("HKCU\\Software\\") || i.FullKey.StartsWith("HKLM\\Software\\")));
                 check("reg: registry is no longer a cleanup category", !cats.Any(c => c.Id.StartsWith("reg")));
 
+                // --- Windows 7 ---
+                var asl = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, string>> {
+                    new System.Collections.Generic.KeyValuePair<string, string>("Tidewrench-9.0.0.zip", "main"),
+                    new System.Collections.Generic.KeyValuePair<string, string>("Tidewrench-9.0.0-win7.zip", "win7") };
+                check("win7: updater picks the main zip on Windows 10 and the -win7 zip before it",
+                    Updater.PickAsset(asl, false) == "main" && Updater.PickAsset(asl, true) == "win7"
+                    && Updater.PickAsset(new[] { asl[1], asl[0] }, false) == "main" && Updater.PickAsset(new[] { asl[0] }, true) == "main"
+                    && Updater.PickAsset(new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, string>>(), true) == null);
+                string sk = @"Software\Tidewrench-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(sk + @"\Run")) k.SetValue("app", @"%SystemRoot%\x.exe /min", Microsoft.Win32.RegistryValueKind.ExpandString);
+                bool mv1 = StartupManager.MoveValue(Microsoft.Win32.RegistryHive.CurrentUser, sk + @"\Run", sk + @"\Off", "app");
+                bool mv2 = StartupManager.MoveValue(Microsoft.Win32.RegistryHive.CurrentUser, sk + @"\Run", sk + @"\Off", "app");
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(sk + @"\Off"))
+                    check("win7: startup value moves to the backup key with its type and text", mv1 && !mv2 && k != null
+                        && k.GetValueKind("app") == Microsoft.Win32.RegistryValueKind.ExpandString
+                        && Convert.ToString(k.GetValue("app", null, Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames)) == @"%SystemRoot%\x.exe /min");
+                bool mv3 = StartupManager.MoveValue(Microsoft.Win32.RegistryHive.CurrentUser, sk + @"\Off", sk + @"\Run", "app");
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(sk + @"\Run"))
+                    check("win7: and back", mv3 && k != null && k.GetValue("app") != null);
+                try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(sk, false); } catch { }
+                System.Windows.Media.GlyphTypeface igt = null;
+                foreach (var tf in App.IconFallbackFont().GetTypefaces()) if (tf.TryGetGlyphTypeface(out igt)) break;
+                var codes = new[] { 0xE70D, 0xE70E, 0xE711, 0xE71D, 0xE721, 0xE72C, 0xE73E, 0xE74A, 0xE74D, 0xE767, 0xE768, 0xE777, 0xE783, 0xE7A7, 0xE7B8, 0xE7BA, 0xE7E8, 0xE7EF, 0xE7F4, 0xE81C,
+                                    0xE81E, 0xE839, 0xE896, 0xE8A5, 0xE8A7, 0xE8C8, 0xE8EC, 0xE945, 0xE946, 0xE950, 0xE95E, 0xE964, 0xE9A6, 0xE9CA, 0xE9F5, 0xEB51, 0xEBA0, 0xED25, 0xEDA2 };
+                check("win7: built-in icon font loads and has every icon the UI uses", igt != null && codes.All(c => igt.CharacterToGlyphMap.ContainsKey(c)));
+                var legacyDisks = DiskHealth.ReadLegacy();
+                sb.AppendLine("INFO win7 disks: " + string.Join(" | ", legacyDisks.Select(d => d.Title + " " + d.Kind + " " + d.Level)));
+                check("win7: disks are read without the Storage WMI namespace", legacyDisks.Count > 0 && legacyDisks.All(d => d.Size > 0 && !string.IsNullOrEmpty(d.Model)));
+
                 // --- Дубликаты ---
                 string dd = Path.Combine(Path.GetTempPath(), "pkd-selftest-dup-" + Guid.NewGuid().ToString("N").Substring(0, 8));
                 Directory.CreateDirectory(Path.Combine(dd, "x")); Directory.CreateDirectory(Path.Combine(dd, "y"));
