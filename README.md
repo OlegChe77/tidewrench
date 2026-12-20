@@ -34,6 +34,7 @@ A small Windows program for ordinary people: check how healthy your PC is, clean
 
 - **Overview**: live CPU and memory chart, an overall score from 0 to 100, and a short list of what to fix.
 - **Cleanup**: temporary files, browser cache, thumbnails, error dumps and more. Only known safe locations are touched; your documents, photos, passwords and bookmarks are not. Files you remove by hand (large files, duplicates, tidy-up) go to the Recycle Bin, with an Undo bar.
+- **Registry**: leftovers of removed programs (uninstall records and app paths pointing to missing files, dead startup entries, the program-name cache) and the history of recent commands and files. Every entry is shown with its key, value and reason; only the ones you tick are deleted, a `.reg` backup is saved first and can be restored with a button.
 - **Disk map**: a treemap of what takes up space, plus a list of the largest files.
 - **Duplicates**: finds identical files (size, then a 64 KB check, then SHA-256; files from 1 MB).
 - **Tidy up**: empty folders and broken shortcuts.
