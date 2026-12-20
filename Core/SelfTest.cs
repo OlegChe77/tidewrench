@@ -104,8 +104,9 @@ namespace Tidewrench.Core
                 // --- Windows 7 ---
                 var asl = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, string>> {
                     new System.Collections.Generic.KeyValuePair<string, string>("Tidewrench-9.0.0.zip", "main"),
-                    new System.Collections.Generic.KeyValuePair<string, string>("Tidewrench-9.0.0-win7.zip", "win7") };
-                check("win7: updater picks the main zip on Windows 10 and the -win7 zip before it",
+                    new System.Collections.Generic.KeyValuePair<string, string>("Tidewrench-win7-9.0.0.zip", "win7") };
+                check("win7: updater picks the main zip on Windows 10 and the win7 zip before it; main sorts first by name",
+                    string.CompareOrdinal(asl[0].Key, asl[1].Key) < 0 &&
                     Updater.PickAsset(asl, false) == "main" && Updater.PickAsset(asl, true) == "win7"
                     && Updater.PickAsset(new[] { asl[1], asl[0] }, false) == "main" && Updater.PickAsset(new[] { asl[0] }, true) == "main"
                     && Updater.PickAsset(new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<string, string>>(), true) == null);

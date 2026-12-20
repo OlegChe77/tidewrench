@@ -122,13 +122,14 @@ namespace Tidewrench.Core
         }
 
         /// <summary>
-        /// Какой архив релиза качать: до Windows 10 — сборку «…-win7.zip», если она есть; иначе — первый .zip без «-win7».
+        /// Какой архив релиза качать: до Windows 10 — сборку «Tidewrench-win7-…zip», если она есть; иначе — первый .zip без «-win7».
+        /// Имя начинается с «Tidewrench-win7-»: GitHub отдаёт файлы по алфавиту, а версии 1.0–1.1 берут первый .zip — им нужен основной.
         /// Пары: имя файла → ссылка. Если подходящего нет — любой .zip, если и его нет — null.
         /// </summary>
         public static string PickAsset(IList<KeyValuePair<string, string>> assets, bool legacy)
         {
             Func<string, bool> zip = n => n != null && n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
-            Func<string, bool> win7 = n => n.EndsWith("-win7.zip", StringComparison.OrdinalIgnoreCase);
+            Func<string, bool> win7 = n => n.IndexOf("-win7", StringComparison.OrdinalIgnoreCase) >= 0;
             foreach (var a in assets) if (zip(a.Key) && win7(a.Key) == legacy) return a.Value;
             foreach (var a in assets) if (zip(a.Key)) return a.Value;
             return null;
