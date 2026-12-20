@@ -28,10 +28,7 @@ namespace Tidewrench.Core
         public bool NeedsAdmin { get; set; }
         public bool DefaultOn { get; set; }
         public bool IsRecycleBin { get; set; }
-        public bool IsRegistry { get; set; }
         public Func<List<CleanRoot>> Roots;
-        public Func<List<RegItem>> RegScan;
-        public List<RegItem> Found;
 
         bool _checked; long _size; long _files; bool _scanned; bool _busy;
         public event PropertyChangedEventHandler PropertyChanged;
@@ -52,7 +49,6 @@ namespace Tidewrench.Core
             {
                 if (_busy) return "…";
                 if (!_scanned) return "—";
-                if (IsRegistry) return _files > 0 ? Fmt.Plural(_files, "p.regentry") : Loc.L("clean.empty");
                 return _size > 0 ? Fmt.Size(_size) : Loc.L("clean.empty");
             }
         }
@@ -62,7 +58,6 @@ namespace Tidewrench.Core
             {
                 if (Locked) return Loc.L("clean.needadmin");
                 if (!_scanned) return Loc.L("clean.checking");
-                if (IsRegistry) return _files > 0 ? Loc.L("clean.reg.backup") : Loc.L("clean.nothing");
                 return _files > 0 ? Fmt.Plural(_files, "p.file") : Loc.L("clean.nothing");
             }
         }
@@ -71,7 +66,6 @@ namespace Tidewrench.Core
     public sealed class CleanResult
     {
         public long Freed; public long Deleted; public long Skipped;
-        public long RegDeleted; public string Backup;
     }
 
     public static class Cleaner
@@ -120,11 +114,6 @@ namespace Tidewrench.Core
                         new CleanRoot { Path = Path.Combine(win, "ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache") } } },
                 new CleanCategory { Id = "wintemp", Icon = "", 
                     NeedsAdmin = true, DefaultOn = true, Roots = () => new List<CleanRoot> { new CleanRoot { Path = Path.Combine(win, "Temp") } } },
-                // Реестр: только записи, указывающие на удалённые файлы, и история; перед удалением — резервная копия
-                new CleanCategory { Id = "regapps", Icon = "\uE71D", IsRegistry = true, DefaultOn = true, RegScan = RegCleaner.Apps },
-                new CleanCategory { Id = "regrun", Icon = "\uE768", IsRegistry = true, DefaultOn = true, RegScan = RegCleaner.Run },
-                new CleanCategory { Id = "regmui", Icon = "\uE8EC", IsRegistry = true, DefaultOn = true, RegScan = RegCleaner.Mui },
-                new CleanCategory { Id = "reghist", Icon = "\uE81C", IsRegistry = true, DefaultOn = false, RegScan = RegCleaner.History },
             };
             foreach (var c in list) c.IsChecked = c.DefaultOn && !c.Locked;
             return list;
@@ -171,10 +160,6 @@ namespace Tidewrench.Core
             {
                 long size = 0, files = 0;
                 if (c.IsRecycleBin) QueryRecycleBin(out size, out files);
-                else if (c.IsRegistry)
-                {
-                    try { c.Found = c.RegScan(); files = c.Found.Sum(i => i.Count); } catch { c.Found = null; }
-                }
                 else
                 {
                     foreach (var r in c.Roots())
@@ -283,17 +268,6 @@ namespace Tidewrench.Core
                         {
                             int rc = Native.SHEmptyRecycleBinW(IntPtr.Zero, null, Native.SHERB_NOCONFIRMATION | Native.SHERB_NOPROGRESSUI | Native.SHERB_NOSOUND);
                             if (rc == 0 || unchecked((uint)rc) == 0x8000FFFF || rc == unchecked((int)0x80070490)) { res.Freed += before; res.Deleted += c.Files; }
-                        }
-                        catch { }
-                        continue;
-                    }
-                    if (c.IsRegistry)
-                    {
-                        try
-                        {
-                            string bak;
-                            res.RegDeleted += RegCleaner.Clean(c.RegScan(), out bak);   // находим заново: с момента проверки могло измениться
-                            if (bak != null) res.Backup = bak;
                         }
                         catch { }
                         continue;

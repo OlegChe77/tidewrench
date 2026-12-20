@@ -8,6 +8,8 @@ using Microsoft.Win32;
 
 namespace Tidewrench.Core
 {
+    public enum RegGroup { Apps, Run, Mui, History }
+
     /// <summary>Что удалить из реестра: значение (Value) или весь раздел (Value == null).</summary>
     public sealed class RegItem
     {
@@ -15,6 +17,14 @@ namespace Tidewrench.Core
         public string Key;
         public string Value;
         public int Count = 1;      // сколько записей стоит за пунктом (для раздела — число значений в нём)
+        public RegGroup Group;
+        public string Title;       // имя программы, значения или раздела истории (RunMRU и т. п.)
+        public string DataName;    // для раздела: какое значение показываем в Data ("" — по умолчанию)
+        public string Data;        // данные значения как текст
+        public string Missing;     // путь, которого нет на диске (почему это мусор); null — история
+        public string Missing2;    // вторая пропавшая папка (InstallLocation)
+
+        public string FullKey { get { return (Hive == RegistryHive.LocalMachine ? "HKLM\\" : "HKCU\\") + Key; } }
     }
 
     /// <summary>
@@ -92,8 +102,11 @@ namespace Tidewrench.Core
                     if (string.IsNullOrWhiteSpace(un) || un.IndexOf("msiexec", StringComparison.OrdinalIgnoreCase) >= 0) return;
                     if (!IsMissing(ExtractPath(un))) return;
                     string loc = Convert.ToString(k.GetValue("InstallLocation"));
-                    if (!string.IsNullOrWhiteSpace(loc) && !IsMissing(ExtractPath(loc.Contains("\"") ? loc : "\"" + loc.Trim() + "\""))) return;
-                    res.Add(new RegItem { Hive = h.Key, Key = h.Value + "\\" + name });
+                    string locPath = string.IsNullOrWhiteSpace(loc) ? null : ExtractPath(loc.Contains("\"") ? loc : "\"" + loc.Trim() + "\"");
+                    if (locPath != null && !IsMissing(locPath)) return;
+                    string title = Convert.ToString(k.GetValue("DisplayName"));
+                    res.Add(new RegItem { Group = RegGroup.Apps, Hive = h.Key, Key = h.Value + "\\" + name, Title = string.IsNullOrWhiteSpace(title) ? name : title.Trim(),
+                        DataName = "UninstallString", Data = un, Missing = ExtractPath(un), Missing2 = locPath });
                 });
 
             var apHives = new List<RegistryHive> { RegistryHive.CurrentUser };
@@ -103,7 +116,8 @@ namespace Tidewrench.Core
                 {
                     string exe = Convert.ToString(k.GetValue(""));
                     if (exe.Length > 0 && !exe.Contains("\"")) exe = "\"" + exe.Trim() + "\"";
-                    if (IsMissing(ExtractPath(exe))) res.Add(new RegItem { Hive = hive, Key = AppPaths + "\\" + name });
+                    string p = ExtractPath(exe);
+                    if (IsMissing(p)) res.Add(new RegItem { Group = RegGroup.Apps, Hive = hive, Key = AppPaths + "\\" + name, Title = name, DataName = "", Data = Convert.ToString(k.GetValue("")), Missing = p });
                 });
             return res;
         }
@@ -118,12 +132,12 @@ namespace Tidewrench.Core
                     if (name.StartsWith("@")) return;                    // ресурсы вида @shell32.dll,-123
                     int i = name.LastIndexOf(".exe.", StringComparison.OrdinalIgnoreCase);
                     string p = i > 0 ? name.Substring(0, i + 4) : name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name : null;
-                    if (IsMissing(p)) res.Add(new RegItem { Hive = RegistryHive.CurrentUser, Key = key, Value = name });
+                    if (IsMissing(p)) res.Add(new RegItem { Group = RegGroup.Mui, Hive = RegistryHive.CurrentUser, Key = key, Value = name, Title = name, Data = DataText(val), Missing = p });
                 });
             foreach (var key in new[] { @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store", @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers" })
                 ForEachValue(RegistryHive.CurrentUser, key, (name, val) =>
                 {
-                    if (IsMissing(name)) res.Add(new RegItem { Hive = RegistryHive.CurrentUser, Key = key, Value = name });
+                    if (IsMissing(name)) res.Add(new RegItem { Group = RegGroup.Mui, Hive = RegistryHive.CurrentUser, Key = key, Value = name, Title = name, Data = DataText(val), Missing = name });
                 });
             return res;
         }
@@ -145,7 +159,8 @@ namespace Tidewrench.Core
                 ForEachValue(kv.Key, kv.Value, (name, val) =>
                 {
                     if (name.Length == 0) return;
-                    if (IsMissing(ExtractPath(Convert.ToString(val)))) res.Add(new RegItem { Hive = kv.Key, Key = kv.Value, Value = name });
+                    string p = ExtractPath(Convert.ToString(val));
+                    if (IsMissing(p)) res.Add(new RegItem { Group = RegGroup.Run, Hive = kv.Key, Key = kv.Value, Value = name, Title = name, Data = DataText(val), Missing = p });
                 });
             return res;
         }
@@ -164,12 +179,30 @@ namespace Tidewrench.Core
                     {
                         if (k == null) continue;
                         int n = CountValues(k);
-                        if (n > 0) res.Add(new RegItem { Hive = RegistryHive.CurrentUser, Key = key, Count = n });
+                        if (n > 0) res.Add(new RegItem { Group = RegGroup.History, Hive = RegistryHive.CurrentUser, Key = key, Count = n, Title = sub.Substring(sub.LastIndexOf('\\') + 1) });
                     }
                 }
                 catch { }
             }
             return res;
+        }
+
+        /// <summary>Все четыре группы разом.</summary>
+        public static List<RegItem> ScanAll()
+        {
+            var res = new List<RegItem>();
+            foreach (var f in new Func<List<RegItem>>[] { Apps, Run, Mui, History })
+                try { res.AddRange(f()); } catch { }
+            return res;
+        }
+
+        /// <summary>Данные значения как текст: строка как есть, число, список через «; », двоичные — «[N B]».</summary>
+        static string DataText(object v)
+        {
+            if (v == null) return "";
+            var b = v as byte[]; if (b != null) return "[" + b.Length + " B]";
+            var a = v as string[]; if (a != null) return string.Join("; ", a);
+            return Convert.ToString(v);
         }
 
         static int CountValues(RegistryKey k)
@@ -182,7 +215,7 @@ namespace Tidewrench.Core
 
         // ---------- Удаление ----------
 
-        /// <summary>Снимает резервную копию затронутых разделов в один .reg и удаляет пункты. Возвращает число удалённых записей.</summary>
+        /// <summary>Снимает резервную копию затронутых разделов в один .reg и удаляет пункты (те, чей файл появился снова, пропускает). Возвращает число удалённых записей.</summary>
         public static int Clean(List<RegItem> items, out string backupFile)
         {
             backupFile = null;
@@ -208,6 +241,7 @@ namespace Tidewrench.Core
 
                 foreach (var it in items)
                 {
+                    if (it.Missing != null && !IsMissing(it.Missing)) continue;   // файл вернулся с момента проверки — запись уже не мусор
                     if (!saved.Contains((it.Hive == RegistryHive.LocalMachine ? "HKLM\\" : "HKCU\\") + it.Key)) continue;
                     try
                     {
@@ -226,15 +260,67 @@ namespace Tidewrench.Core
 
         static bool Export(string key, string file)
         {
+            return RunReg("export \"" + key + "\" \"" + file + "\" /y") && File.Exists(file) && new FileInfo(file).Length > 0;
+        }
+
+        /// <summary>Самая свежая резервная копия или null.</summary>
+        public static string LatestBackup()
+        {
             try
             {
-                string args = "export \"" + key + "\" \"" + file + "\" /y" + (Environment.Is64BitOperatingSystem ? " /reg:64" : "");
+                if (!Directory.Exists(BackupDir)) return null;
+                return new DirectoryInfo(BackupDir).GetFiles("registry-*.reg").OrderByDescending(f => f.LastWriteTimeUtc).Select(f => f.FullName).FirstOrDefault();
+            }
+            catch { return null; }
+        }
+
+        /// <summary>Возвращает записи из .reg (reg import). false — не всё записалось (обычно HKLM без прав администратора).</summary>
+        public static bool Restore(string file)
+        {
+            return !string.IsNullOrEmpty(file) && File.Exists(file) && RunReg("import \"" + file + "\"");
+        }
+
+        /// <summary>Открывает редактор реестра на разделе: regedit при запуске переходит к LastKey (путь без «Компьютер\» понимает любая локализация); -m — отдельное окно, даже если regedit уже открыт.</summary>
+        public static bool OpenInRegedit(RegItem it)
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Applets\Regedit"))
+                    k.SetValue("LastKey", ExistingParent(it));
+                Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "regedit.exe"), "-m") { UseShellExecute = true });
+                return true;
+            }
+            catch { return false; }     // в том числе отказ в UAC
+        }
+
+        /// <summary>Ближайший существующий раздел (после удаления сам раздел пропадает — открываем родителя).</summary>
+        static string ExistingParent(RegItem it)
+        {
+            string key = it.Key;
+            try
+            {
+                using (var bk = Base(it.Hive))
+                    while (key.Length > 0)
+                    {
+                        using (var k = bk.OpenSubKey(key)) if (k != null) break;
+                        int i = key.LastIndexOf('\\'); key = i > 0 ? key.Substring(0, i) : "";
+                    }
+            }
+            catch { }
+            return (it.Hive == RegistryHive.LocalMachine ? "HKEY_LOCAL_MACHINE" : "HKEY_CURRENT_USER") + (key.Length > 0 ? "\\" + key : "");
+        }
+
+        static bool RunReg(string args)
+        {
+            try
+            {
+                args += Environment.Is64BitOperatingSystem ? " /reg:64" : "";
                 var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "reg.exe"), args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
                 using (var p = Process.Start(psi))
                 {
                     p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
                     if (!p.WaitForExit(30000)) { try { p.Kill(); } catch { } return false; }
-                    return p.ExitCode == 0 && File.Exists(file) && new FileInfo(file).Length > 0;
+                    return p.ExitCode == 0;
                 }
             }
             catch { return false; }

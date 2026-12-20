@@ -30,7 +30,7 @@ namespace Tidewrench
             Instance = this;
             InitializeComponent();
             _nav["overview"] = NavOverview; _nav["clean"] = NavClean; _nav["disk"] = NavDisk; _nav["large"] = NavLarge; _nav["startup"] = NavStartup;
-            _nav["dup"] = NavDup; _nav["tidy"] = NavTidy; _nav["disks"] = NavDisks; _nav["hw"] = NavHw; _nav["drivers"] = NavDrivers;
+            _nav["dup"] = NavDup; _nav["tidy"] = NavTidy; _nav["disks"] = NavDisks; _nav["hw"] = NavHw; _nav["drivers"] = NavDrivers; _nav["reg"] = NavReg;
             VersionText.Text = "v" + Updater.Current.ToString(3);
             DateText.Text = Fmt.Weekday(DateTime.Now);
             App.LanguageChanged += OnLanguageChanged;
@@ -65,6 +65,7 @@ namespace Tidewrench
             switch (key)
             {
                 case "clean": p = new CleanupPage(); break;
+                case "reg": p = new RegistryPage(); break;
                 case "disk": p = new DiskPage(); break;
                 case "large": p = new LargeFilesPage(); break;
                 case "startup": p = new StartupPage(); break;

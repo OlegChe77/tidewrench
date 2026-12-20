@@ -82,15 +82,24 @@ namespace Tidewrench.Core
                 using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(tk))
                     check("reg: value deleted, neighbour kept", n1 == 1 && k != null && k.GetValue("dead") == null && Convert.ToString(k.GetValue("keep")) == "x");
                 check("reg: backup .reg written with the deleted value", bak1 != null && File.Exists(bak1) && File.ReadAllText(bak1, Encoding.Unicode).Contains("\"dead\"="));
+                check("reg: latest backup is the one just written", string.Equals(RegCleaner.LatestBackup(), bak1, StringComparison.OrdinalIgnoreCase));
+                bool restored = RegCleaner.Restore(bak1);
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(tk))
+                    check("reg: restore from backup brings the value back", restored && k != null && Convert.ToString(k.GetValue("dead")) == @"C:\nosuch\a.exe");
+                string alive = Path.Combine(winDir, "explorer.exe"), bak3;
+                int n3 = RegCleaner.Clean(new System.Collections.Generic.List<RegItem> { new RegItem { Hive = Microsoft.Win32.RegistryHive.CurrentUser, Key = tk, Value = "keep", Missing = alive } }, out bak3);
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(tk))
+                    check("reg: entry whose file exists again is not deleted", n3 == 0 && k != null && k.GetValue("keep") != null);
                 RegCleaner.Clean(new System.Collections.Generic.List<RegItem> { new RegItem { Hive = Microsoft.Win32.RegistryHive.CurrentUser, Key = tk } }, out bak2);
                 check("reg: whole key deleted", Microsoft.Win32.Registry.CurrentUser.OpenSubKey(tk) == null);
-                foreach (var b in new[] { bak1, bak2 }) try { if (b != null) File.Delete(b); } catch { }
+                foreach (var b in new[] { bak1, bak2, bak3 }) try { if (b != null) File.Delete(b); } catch { }
                 try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(tk, false); } catch { }
-                foreach (var rc in cats.Where(c => c.IsRegistry))
-                {
-                    Cleaner.ScanAsync(rc, CancellationToken.None).Wait();
-                    sb.AppendLine("INFO reg " + rc.Id + ": " + rc.Files + (rc.Found == null ? "" : " | " + string.Join(" | ", rc.Found.Take(8).Select(i => i.Key.Substring(i.Key.LastIndexOf('\\') + 1) + (i.Value == null ? "" : " :: " + i.Value)))));
-                }
+                var regAll = RegCleaner.ScanAll();
+                foreach (var g in regAll.GroupBy(i => i.Group))
+                    sb.AppendLine("INFO reg " + g.Key + ": " + g.Sum(i => i.Count) + " | " + string.Join(" | ", g.Take(8).Select(i => i.FullKey + (i.Value == null ? "" : " :: " + i.Value) + (i.Missing == null ? "" : " -> " + i.Missing))));
+                check("reg: every found entry has a reason (missing file or history)", regAll.All(i => (i.Missing != null && RegCleaner.IsMissing(i.Missing)) || (i.Group == RegGroup.History && i.Value == null)));
+                check("reg: every found entry shows its full key", regAll.All(i => i.FullKey.StartsWith("HKCU\\Software\\") || i.FullKey.StartsWith("HKLM\\Software\\")));
+                check("reg: registry is no longer a cleanup category", !cats.Any(c => c.Id.StartsWith("reg")));
 
                 // --- Дубликаты ---
                 string dd = Path.Combine(Path.GetTempPath(), "pkd-selftest-dup-" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -286,6 +295,15 @@ namespace Tidewrench.Core
                 check("en: reminder task xml is English", !System.Text.RegularExpressions.Regex.IsMatch(Reminder.BuildXml(7, @"C:\a\Tidewrench.exe"), "[А-Яа-я]"));
                 var enCats = Cleaner.CreateCategories();
                 check("en: cleanup categories are English", enCats.All(c => !System.Text.RegularExpressions.Regex.IsMatch(c.Title + c.Description, "[А-Яа-я]")));
+                check("en: registry-page strings are English", en.Keys.Cast<string>().Where(k => k.StartsWith("reg.")).All(k => !System.Text.RegularExpressions.Regex.IsMatch((string)en[k], "[А-Яа-я]")));
+                check("en: registry rows are English (" + regAll.Count + ")", regAll.All(i =>
+                {
+                    var rr = new Tidewrench.Ui.Pages.RegEntryRow { Item = i };
+                    string own = rr.Tip;     // все тексты строки: заодно ловит недостающие ключи
+                    return !System.Text.RegularExpressions.Regex.IsMatch(rr.KeyText.Replace(i.FullKey, "") + string.Join("", rr.Reason.Split(new[] { i.Missing ?? "\0", i.Missing2 ?? "\0" }, StringSplitOptions.None)), "[А-Яа-я]");
+                }));
+                foreach (RegGroup g in Enum.GetValues(typeof(RegGroup)))
+                    check("en: registry group " + g + " title is English", !System.Text.RegularExpressions.Regex.IsMatch(new Tidewrench.Ui.Pages.RegGroupRow { Group = g }.Title + new Tidewrench.Ui.Pages.RegGroupRow { Group = g }.Description, "[А-Яа-я]"));
                 check("en: driver-page strings are English", en.Keys.Cast<string>().Where(k => k.StartsWith("drv.")).All(k => !System.Text.RegularExpressions.Regex.IsMatch((string)en[k], "[А-Яа-я]")));
                 var enHw = HardwareInfo.Read();
                 check("en: hardware texts are English", enHw.Cards.All(c => !System.Text.RegularExpressions.Regex.IsMatch(c.Caption + c.Verdict + c.Note + string.Join(" ", c.Rows.Select(r => r.Label)), "[А-Яа-я]")) && enHw.Checks.All(c => !System.Text.RegularExpressions.Regex.IsMatch(c.Title + c.Value + c.Detail, "[А-Яа-я]")));

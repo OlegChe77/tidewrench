@@ -28,6 +28,7 @@
                     <RadioButton x:Name="NavHw" Style="{StaticResource NavButton}" Tag="&#xE950;" Content="{DynamicResource nav.hw}" Click="OnNav" CommandParameter="hw"/>
                     <RadioButton x:Name="NavDrivers" Style="{StaticResource NavButton}" Tag="&#xE9F5;" Content="{DynamicResource nav.drivers}" Click="OnNav" CommandParameter="drivers"/>
                     <RadioButton x:Name="NavClean" Style="{StaticResource NavButton}" Tag="&#xE74D;" Content="{DynamicResource title.clean}" Click="OnNav" CommandParameter="clean"/>
+                    <RadioButton x:Name="NavReg" Style="{StaticResource NavButton}" Tag="&#xE81E;" Content="{DynamicResource nav.reg}" Click="OnNav" CommandParameter="reg"/>
                     <RadioButton x:Name="NavDisk" Style="{StaticResource NavButton}" Tag="&#xEDA2;" Content="{DynamicResource title.disk}" Click="OnNav" CommandParameter="disk"/>
                     <RadioButton x:Name="NavLarge" Style="{StaticResource NavButton}" Tag="&#xE7B8;" Content="{DynamicResource title.large}" Click="OnNav" CommandParameter="large"/>
                     <RadioButton x:Name="NavDup" Style="{StaticResource NavButton}" Tag="&#xE8C8;" Content="{DynamicResource nav.dup}" Click="OnNav" CommandParameter="dup"/>

@@ -40,8 +40,7 @@ namespace Tidewrench.Ui.Pages
         void UpdateTotals()
         {
             var sel = AppState.Categories.Where(c => c.IsChecked && !c.Locked).ToList();
-            long total = sel.Sum(c => c.Size), reg = sel.Where(c => c.IsRegistry).Sum(c => c.Files);
-            string amount = Fmt.Size(total) + (reg > 0 ? " + " + Fmt.Plural(reg, "p.regentry") : "");
+            string amount = Fmt.Size(sel.Sum(c => c.Size));
             TotalText.Text = sel.Count == 0 ? Loc.L("c.nothingsel") : Loc.L("clean.selected", amount);
             StatusText.Text = _busy ? StatusText.Text : sel.Count == 0 ? Loc.L("clean.hint0") : Loc.L("clean.hint1", amount);
             CleanBtn.IsEnabled = !_busy && sel.Count > 0;
@@ -82,19 +81,17 @@ namespace Tidewrench.Ui.Pages
                 if (!Dialogs.Confirm(Loc.L("clean.bin.t"), Loc.L("clean.bin.d"), Loc.L("clean.bin.ok"), true)) return;
             }
             _busy = true; DoneBar.Visibility = Visibility.Collapsed; UpdateTotals();
-            long freed = 0, deleted = 0, skipped = 0, regDeleted = 0;
+            long freed = 0, deleted = 0, skipped = 0;
             foreach (var c in sel)
             {
                 StatusText.Text = Loc.L("clean.cleaning", c.Title);
                 var res = await Cleaner.CleanAsync(new[] { c }, null, CancellationToken.None);
-                freed += res.Freed; deleted += res.Deleted; skipped += res.Skipped; regDeleted += res.RegDeleted;
+                freed += res.Freed; deleted += res.Deleted; skipped += res.Skipped;
             }
-            DoneText.Text = (freed > 0
+            DoneText.Text = freed > 0
                 ? Loc.L("clean.done", Fmt.Size(freed), Fmt.Plural(deleted, "p.file"))
                   + (skipped > 0 ? " " + Loc.L("clean.skipped", Fmt.Plural(skipped, "p.file")) : "")
-                : regDeleted > 0 ? Loc.L("clean.done.reg")
-                : Loc.L("clean.done0") + (skipped > 0 ? " " + Loc.L("clean.busy") : ""))
-                + (regDeleted > 0 ? " " + Loc.L("clean.reg.done", Fmt.Plural(regDeleted, "p.regentry"), RegCleaner.BackupDir) : "");
+                : Loc.L("clean.done0") + (skipped > 0 ? " " + Loc.L("clean.busy") : "");
             DoneBar.Visibility = Visibility.Visible;
             _busy = false;
             Refresh();
