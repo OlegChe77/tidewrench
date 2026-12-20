@@ -28,7 +28,10 @@ namespace Tidewrench.Core
         public bool NeedsAdmin { get; set; }
         public bool DefaultOn { get; set; }
         public bool IsRecycleBin { get; set; }
+        public bool IsRegistry { get; set; }
         public Func<List<CleanRoot>> Roots;
+        public Func<List<RegItem>> RegScan;
+        public List<RegItem> Found;
 
         bool _checked; long _size; long _files; bool _scanned; bool _busy;
         public event PropertyChangedEventHandler PropertyChanged;
@@ -43,13 +46,23 @@ namespace Tidewrench.Core
         public bool Locked { get { return NeedsAdmin && !Cleaner.IsAdmin; } }
         public bool CanCheck { get { return !Locked; } }
         public bool HasSize { get { return _scanned && _size > 0; } }
-        public string SizeText { get { return _busy ? "…" : !_scanned ? "—" : (_size > 0 ? Fmt.Size(_size) : Loc.L("clean.empty")); } }
+        public string SizeText
+        {
+            get
+            {
+                if (_busy) return "…";
+                if (!_scanned) return "—";
+                if (IsRegistry) return _files > 0 ? Fmt.Plural(_files, "p.regentry") : Loc.L("clean.empty");
+                return _size > 0 ? Fmt.Size(_size) : Loc.L("clean.empty");
+            }
+        }
         public string FilesText
         {
             get
             {
                 if (Locked) return Loc.L("clean.needadmin");
                 if (!_scanned) return Loc.L("clean.checking");
+                if (IsRegistry) return _files > 0 ? Loc.L("clean.reg.backup") : Loc.L("clean.nothing");
                 return _files > 0 ? Fmt.Plural(_files, "p.file") : Loc.L("clean.nothing");
             }
         }
@@ -58,6 +71,7 @@ namespace Tidewrench.Core
     public sealed class CleanResult
     {
         public long Freed; public long Deleted; public long Skipped;
+        public long RegDeleted; public string Backup;
     }
 
     public static class Cleaner
@@ -106,6 +120,11 @@ namespace Tidewrench.Core
                         new CleanRoot { Path = Path.Combine(win, "ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache") } } },
                 new CleanCategory { Id = "wintemp", Icon = "", 
                     NeedsAdmin = true, DefaultOn = true, Roots = () => new List<CleanRoot> { new CleanRoot { Path = Path.Combine(win, "Temp") } } },
+                // Реестр: только записи, указывающие на удалённые файлы, и история; перед удалением — резервная копия
+                new CleanCategory { Id = "regapps", Icon = "\uE71D", IsRegistry = true, DefaultOn = true, RegScan = RegCleaner.Apps },
+                new CleanCategory { Id = "regrun", Icon = "\uE768", IsRegistry = true, DefaultOn = true, RegScan = RegCleaner.Run },
+                new CleanCategory { Id = "regmui", Icon = "\uE8EC", IsRegistry = true, DefaultOn = true, RegScan = RegCleaner.Mui },
+                new CleanCategory { Id = "reghist", Icon = "\uE81C", IsRegistry = true, DefaultOn = false, RegScan = RegCleaner.History },
             };
             foreach (var c in list) c.IsChecked = c.DefaultOn && !c.Locked;
             return list;
@@ -151,10 +170,10 @@ namespace Tidewrench.Core
             return Task.Run(() =>
             {
                 long size = 0, files = 0;
-                if (c.IsRecycleBin)
+                if (c.IsRecycleBin) QueryRecycleBin(out size, out files);
+                else if (c.IsRegistry)
                 {
-                    var info = new Native.SHQUERYRBINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.SHQUERYRBINFO)) };
-                    try { if (Native.SHQueryRecycleBinW(null, ref info) == 0) { size = info.i64Size; files = info.i64NumItems; } } catch { }
+                    try { c.Found = c.RegScan(); files = c.Found.Sum(i => i.Count); } catch { c.Found = null; }
                 }
                 else
                 {
@@ -166,6 +185,32 @@ namespace Tidewrench.Core
                 }
                 c.Size = size; c.Files = files; c.Scanned = true; c.Busy = false;
             }, ct);
+        }
+
+        /// <summary>Размер и число объектов во всех корзинах. Раскладка структуры зависит от разрядности — пробуем родную, затем другую.</summary>
+        public static bool QueryRecycleBin(out long size, out long items)
+        {
+            size = 0; items = 0;
+            bool x64 = IntPtr.Size == 8;
+            foreach (bool packed in new[] { !x64, x64 })
+            {
+                int cb = packed ? 20 : 24, off = packed ? 4 : 8;
+                IntPtr p = System.Runtime.InteropServices.Marshal.AllocHGlobal(cb);
+                try
+                {
+                    for (int i = 0; i < cb; i++) System.Runtime.InteropServices.Marshal.WriteByte(p, i, 0);
+                    System.Runtime.InteropServices.Marshal.WriteInt32(p, cb);
+                    if (Native.SHQueryRecycleBinW(null, p) == 0)
+                    {
+                        size = System.Runtime.InteropServices.Marshal.ReadInt64(p, off);
+                        items = System.Runtime.InteropServices.Marshal.ReadInt64(p, off + 8);
+                        return true;
+                    }
+                }
+                catch { }
+                finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(p); }
+            }
+            return false;
         }
 
         static long SafeLen(FileInfo f) { try { return f.Length; } catch { return 0; } }
@@ -238,6 +283,17 @@ namespace Tidewrench.Core
                         {
                             int rc = Native.SHEmptyRecycleBinW(IntPtr.Zero, null, Native.SHERB_NOCONFIRMATION | Native.SHERB_NOPROGRESSUI | Native.SHERB_NOSOUND);
                             if (rc == 0 || unchecked((uint)rc) == 0x8000FFFF || rc == unchecked((int)0x80070490)) { res.Freed += before; res.Deleted += c.Files; }
+                        }
+                        catch { }
+                        continue;
+                    }
+                    if (c.IsRegistry)
+                    {
+                        try
+                        {
+                            string bak;
+                            res.RegDeleted += RegCleaner.Clean(c.RegScan(), out bak);   // находим заново: с момента проверки могло измениться
+                            if (bak != null) res.Backup = bak;
                         }
                         catch { }
                         continue;

@@ -65,6 +65,33 @@ namespace Tidewrench.Core
                 var cats = Cleaner.CreateCategories();
                 sb.AppendLine("INFO categories: " + cats.Count + ", admin: " + Cleaner.IsAdmin);
 
+                // --- Корзина и реестр ---
+                long rbSize, rbItems;
+                check("recycle bin: query works", Cleaner.QueryRecycleBin(out rbSize, out rbItems));
+                sb.AppendLine("INFO recycle bin: " + rbItems + " items, " + rbSize + " bytes");
+                string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                check("reg: missing path on system drive is missing", RegCleaner.IsMissing(Path.Combine(Path.GetPathRoot(winDir), "no-such-" + Guid.NewGuid().ToString("N"), "a.exe")));
+                check("reg: existing file/folder is not missing", !RegCleaner.IsMissing(Path.Combine(winDir, "explorer.exe")) && !RegCleaner.IsMissing(winDir) && !RegCleaner.IsMissing(Path.Combine(Environment.SystemDirectory, "cmd.exe")));
+                check("reg: relative, network and empty paths are never missing", !RegCleaner.IsMissing("nosuch.exe") && !RegCleaner.IsMissing(@"\\nosuchserver\share\a.exe") && !RegCleaner.IsMissing(null) && !RegCleaner.IsMissing(""));
+                check("reg: path extraction", RegCleaner.ExtractPath("\"C:\\A B\\x.exe\" -k") == @"C:\A B\x.exe" && RegCleaner.ExtractPath(@"C:\x\y.exe /s") == @"C:\x\y.exe"
+                    && RegCleaner.ExtractPath(@"C:\x\y.exe") == @"C:\x\y.exe" && RegCleaner.ExtractPath(@"C:\Program Files\x run") == null);
+                string tk = @"Software\Tidewrench-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(tk)) { k.SetValue("dead", @"C:\nosuch\a.exe"); k.SetValue("keep", "x"); }
+                string bak1, bak2;
+                int n1 = RegCleaner.Clean(new System.Collections.Generic.List<RegItem> { new RegItem { Hive = Microsoft.Win32.RegistryHive.CurrentUser, Key = tk, Value = "dead" } }, out bak1);
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(tk))
+                    check("reg: value deleted, neighbour kept", n1 == 1 && k != null && k.GetValue("dead") == null && Convert.ToString(k.GetValue("keep")) == "x");
+                check("reg: backup .reg written with the deleted value", bak1 != null && File.Exists(bak1) && File.ReadAllText(bak1, Encoding.Unicode).Contains("\"dead\"="));
+                RegCleaner.Clean(new System.Collections.Generic.List<RegItem> { new RegItem { Hive = Microsoft.Win32.RegistryHive.CurrentUser, Key = tk } }, out bak2);
+                check("reg: whole key deleted", Microsoft.Win32.Registry.CurrentUser.OpenSubKey(tk) == null);
+                foreach (var b in new[] { bak1, bak2 }) try { if (b != null) File.Delete(b); } catch { }
+                try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(tk, false); } catch { }
+                foreach (var rc in cats.Where(c => c.IsRegistry))
+                {
+                    Cleaner.ScanAsync(rc, CancellationToken.None).Wait();
+                    sb.AppendLine("INFO reg " + rc.Id + ": " + rc.Files + (rc.Found == null ? "" : " | " + string.Join(" | ", rc.Found.Take(8).Select(i => i.Key.Substring(i.Key.LastIndexOf('\\') + 1) + (i.Value == null ? "" : " :: " + i.Value)))));
+                }
+
                 // --- Дубликаты ---
                 string dd = Path.Combine(Path.GetTempPath(), "pkd-selftest-dup-" + Guid.NewGuid().ToString("N").Substring(0, 8));
                 Directory.CreateDirectory(Path.Combine(dd, "x")); Directory.CreateDirectory(Path.Combine(dd, "y"));

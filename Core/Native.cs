@@ -73,11 +73,10 @@ namespace Tidewrench.Core
         public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
 
         // ---------- Корзина ----------
-        [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        public struct SHQUERYRBINFO { public int cbSize; public long i64Size; public long i64NumItems; }
-
+        // SHQUERYRBINFO { DWORD cbSize; __int64 i64Size; __int64 i64NumItems; }: в 32-битном процессе упакована по 1 байту (20 байт),
+        // в 64-битном — с обычным выравниванием (24 байта, поля с 8-го). Буфер собирается вручную в Cleaner.QueryRecycleBin.
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-        public static extern int SHQueryRecycleBinW(string pszRootPath, ref SHQUERYRBINFO pSHQueryRBInfo);
+        public static extern int SHQueryRecycleBinW(string pszRootPath, IntPtr pSHQueryRBInfo);
 
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         public static extern int SHEmptyRecycleBinW(IntPtr hwnd, string pszRootPath, uint dwFlags);

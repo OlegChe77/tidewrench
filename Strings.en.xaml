@@ -11,6 +11,7 @@
     <s:String x:Key="p.month">month|months</s:String>
     <s:String x:Key="p.year">year|years</s:String>
     <s:String x:Key="p.copy">copy|copies</s:String>
+    <s:String x:Key="p.regentry">entry|entries</s:String>
     <s:String x:Key="p.emptyfolder">empty folder|empty folders</s:String>
     <s:String x:Key="p.brokenlink">broken shortcut|broken shortcuts</s:String>
     <s:String x:Key="p.link">shortcut|shortcuts</s:String>
@@ -98,6 +99,14 @@
     <s:String x:Key="cat.wutemp.d">Copies of updates that are already installed. If needed, Windows will download them again.</s:String>
     <s:String x:Key="cat.wintemp">Windows temporary files</s:String>
     <s:String x:Key="cat.wintemp.d">The system temporary files folder.</s:String>
+    <s:String x:Key="cat.regapps">Registry: leftovers of removed programs</s:String>
+    <s:String x:Key="cat.regapps.d">Entries in “Programs and Features” and app paths whose files are no longer on disk. Without admin rights only your own account is checked.</s:String>
+    <s:String x:Key="cat.regrun">Registry: startup entries of removed programs</s:String>
+    <s:String x:Key="cat.regrun.d">Startup lines that point to files already deleted and start nothing.</s:String>
+    <s:String x:Key="cat.regmui">Registry: stale program records</s:String>
+    <s:String x:Key="cat.regmui.d">Cached program names and compatibility marks for files that no longer exist. Windows recreates them when programs run.</s:String>
+    <s:String x:Key="cat.reghist">Registry: activity history</s:String>
+    <s:String x:Key="cat.reghist.d">The Run box list, typed Explorer addresses, recent documents and folders in Open/Save dialogs. The files themselves are not deleted.</s:String>
     <s:String x:Key="clean.empty">empty</s:String>
     <s:String x:Key="clean.needadmin">Administrator rights required</s:String>
     <s:String x:Key="clean.checking">Checking…</s:String>
@@ -269,6 +278,9 @@
     <s:String x:Key="clean.skipped">{0} are currently in use by programs and were skipped.</s:String>
     <s:String x:Key="clean.done0">Done. Almost nothing extra was found.</s:String>
     <s:String x:Key="clean.busy">Some files are in use by programs — close your browsers and try again.</s:String>
+    <s:String x:Key="clean.reg.backup">backed up first</s:String>
+    <s:String x:Key="clean.done.reg">Done!</s:String>
+    <s:String x:Key="clean.reg.done">Removed from the registry: {0}. A backup is saved in {1}; double-click the .reg file to undo.</s:String>
     <s:String x:Key="disk.intro">I'll show you visually which folders and files take up space. The bigger the tile, the more space.</s:String>
     <s:String x:Key="disk.other">Another folder…</s:String>
     <s:String x:Key="disk.scan">Scan</s:String>

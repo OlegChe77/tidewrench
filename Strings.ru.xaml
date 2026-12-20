@@ -11,6 +11,7 @@
     <s:String x:Key="p.month">месяц|месяца|месяцев</s:String>
     <s:String x:Key="p.year">год|года|лет</s:String>
     <s:String x:Key="p.copy">копия|копии|копий</s:String>
+    <s:String x:Key="p.regentry">запись|записи|записей</s:String>
     <s:String x:Key="p.emptyfolder">пустая папка|пустые папки|пустых папок</s:String>
     <s:String x:Key="p.brokenlink">битый ярлык|битых ярлыка|битых ярлыков</s:String>
     <s:String x:Key="p.link">ярлык|ярлыка|ярлыков</s:String>
@@ -98,6 +99,14 @@
     <s:String x:Key="cat.wutemp.d">Копии уже установленных обновлений. Если понадобятся — Windows скачает снова.</s:String>
     <s:String x:Key="cat.wintemp">Временные файлы Windows</s:String>
     <s:String x:Key="cat.wintemp.d">Системная папка временных файлов.</s:String>
+    <s:String x:Key="cat.regapps">Реестр: следы удалённых программ</s:String>
+    <s:String x:Key="cat.regapps.d">Записи «Установки и удаления программ» и пути запуска программ, чьих файлов уже нет на диске. Без прав администратора проверяются только записи вашей учётной записи.</s:String>
+    <s:String x:Key="cat.regrun">Реестр: автозапуск удалённых программ</s:String>
+    <s:String x:Key="cat.regrun.d">Строки автозагрузки, которые ссылаются на уже удалённые файлы и ничего не запускают.</s:String>
+    <s:String x:Key="cat.regmui">Реестр: устаревшие сведения о программах</s:String>
+    <s:String x:Key="cat.regmui.d">Кэш названий программ и пометки совместимости для файлов, которых больше нет. Windows создаёт их заново при запуске программ.</s:String>
+    <s:String x:Key="cat.reghist">Реестр: история действий</s:String>
+    <s:String x:Key="cat.reghist.d">Список окна «Выполнить», набранные адреса в проводнике, недавние документы и папки в окнах «Открыть/Сохранить». Сами файлы не удаляются.</s:String>
     <s:String x:Key="clean.empty">пусто</s:String>
     <s:String x:Key="clean.needadmin">Нужны права администратора</s:String>
     <s:String x:Key="clean.checking">Проверяю…</s:String>
@@ -269,6 +278,9 @@
     <s:String x:Key="clean.skipped">{0} сейчас используются программами — они пропущены.</s:String>
     <s:String x:Key="clean.done0">Готово. Лишнего почти не нашлось.</s:String>
     <s:String x:Key="clean.busy">Часть файлов занята программами — закройте браузеры и повторите.</s:String>
+    <s:String x:Key="clean.reg.backup">с резервной копией</s:String>
+    <s:String x:Key="clean.done.reg">Готово!</s:String>
+    <s:String x:Key="clean.reg.done">Из реестра удалено: {0}. Резервная копия сохранена в папке {1} — двойной щелчок по файлу .reg вернёт всё как было.</s:String>
     <s:String x:Key="disk.intro">Покажу наглядно, какие папки и файлы занимают место. Чем больше плитка — тем больше места.</s:String>
     <s:String x:Key="disk.other">Другая папка…</s:String>
     <s:String x:Key="disk.scan">Сканировать</s:String>
