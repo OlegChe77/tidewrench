@@ -259,6 +259,17 @@ namespace Tidewrench.Core
                     check("vendors: chip and board makers are recognised", Vendors.OfDevice(new[] { "PCI\\VEN_10DE&DEV_2484" }, "") == Vendors.Nvidia && Vendors.OfDevice(new[] { "USB\\VID_0BDA&PID_8153" }, "") == Vendors.Realtek
                         && Vendors.OfDevice(null, "Intel Corporation") == Vendors.Intel && Vendors.OfBoard("ASUSTeK COMPUTER INC.") == Vendors.Asus && Vendors.OfBoard("Micro-Star International Co., Ltd.") == Vendors.Msi && Vendors.OfBoard("LENOVO") == Vendors.Lenovo && Vendors.OfBoard("System manufacturer") == null);
                 }
+                {
+                    var bfw = new FirmwareInfo { Maker = Vendors.Asus };
+                    Func<string, string, string, DriverRow> dr = (cls, prov, id) => new DriverRow { Device = "x", Class = cls, Provider = prov, Important = cls != "SYSTEM", HardwareIds = new System.Collections.Generic.List<string> { id }, Vendor = Vendors.OfDevice(new[] { id }, prov) };
+                    var pr = new[] { dr("MEDIA", "Yamaha Corporation.", "USB\\VID_0499&PID_1509"), dr("CAMERA", "Logitech", "USB\\VID_046D&PID_0825"),
+                        dr("SYSTEM", "Logitech", "ROOT\\LGVIRHID"), dr("SYSTEM", "INTEL", "PCI\\VEN_8086&DEV_A2E7"),
+                        dr("MEDIA", "ASUSTeK Computer Inc.", "USB\\VID_0B05&PID_1234"), dr("MOUSE", "Synaptics", "ACPI\\SYN1234") };
+                    pr[5].Important = true;
+                    DriverFinder.AttachPages(pr, bfw);
+                    check("pages: board maker's site only for its own devices, not for USB/virtual devices of other makers",
+                        !pr[0].HasPage && !pr[1].HasPage && !pr[2].HasPage && pr[3].PageName == "ASUS" && pr[4].PageName == "ASUS" && pr[5].PageName == "ASUS");
+                }
                 check("nvidia: names and versions are converted", DriverFinder.NvName("NVIDIA GeForce RTX 3070") == "GeForce RTX 3070" && DriverFinder.NvVersion("31.0.15.3623") == "536.23" && DriverFinder.NvVersion("32.0.15.6094") == "560.94" && DriverFinder.NvVersion("garbage") == null);
                 {
                     string unsigned = Path.Combine(Path.GetTempPath(), "tw-unsigned.exe");

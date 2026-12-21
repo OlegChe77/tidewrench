@@ -36,10 +36,24 @@ namespace Tidewrench.Core
                 var v = r.Vendor;
                 bool platform = r.Class == "SYSTEM" || r.Class == "HDC" || r.Class == "SCSIADAPTER" || r.Class == "USB" || r.Class == "BLUETOOTH";
                 var oem = fw != null ? fw.Maker : null;
-                if (v == null) { if (r.Important || platform) SetPage(r, oem); continue; }
+                // производитель неизвестен: сайт платы — только для её собственных устройств, а не для чужих (USB-камера Logitech, звуковая карта Yamaha…)
+                if (v == null) { if ((r.Important || platform) && FromBoardMaker(r, oem)) SetPage(r, oem); continue; }
                 if ((v.OemFirst || platform) && oem != null) { SetPage(r, oem); continue; }
                 if (v.Url != null) SetPage(r, v); else SetPage(r, oem);
             }
+        }
+
+        static readonly Regex OnBoardId = new Regex(@"^(PCI|ACPI|HDAUDIO)\\", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        /// <summary>
+        /// Устройство неизвестного производителя — часть самой платы или ноутбука: драйвер выпустил производитель платы (или поставщик не указан),
+        /// либо устройство встроено (PCI, ACPI, звук HD Audio), а не подключено по USB и не программное (ROOT, SWD).
+        /// </summary>
+        public static bool FromBoardMaker(DriverRow r, Vendor oem)
+        {
+            if (oem == null) return false;
+            if (string.IsNullOrWhiteSpace(r.Provider) || Vendors.OfBoard(r.Provider) == oem) return true;
+            return r.HardwareIds.Count > 0 && r.HardwareIds.All(id => id != null && OnBoardId.IsMatch(id));
         }
 
         static void SetPage(DriverRow r, Vendor v)
