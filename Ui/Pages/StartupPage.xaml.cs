@@ -28,7 +28,8 @@ namespace Tidewrench.Ui.Pages
             get
             {
                 return (string.IsNullOrEmpty(Item.Publisher) ? "" : Item.Publisher + " • ") + Item.SourceText
-                    + (SlowSeconds > 0 ? " • " + Loc.L("start.slows", Fmt.Num(SlowSeconds, "0.#")) : "");
+                    + (SlowSeconds > 0 ? " • " + Loc.L("start.slows", Fmt.Num(SlowSeconds, "0.#")) : "")
+                    + (Item.StaleOff ? " • " + Loc.L("start.stale") : "");
             }
         }
         public string Tip
@@ -59,15 +60,21 @@ namespace Tidewrench.Ui.Pages
                 if (!StartupManager.SetEnabled(Item, value))
                 {
                     var h0 = PropertyChanged; if (h0 != null) h0(this, new PropertyChangedEventArgs("Enabled"));
-                    Dialogs.Info(Loc.L("start.fail.t"), Loc.L("start.fail.d"));
+                    if (StartupManager.NeedsAdmin(Item)) StartupPage.OfferElevate();
+                    else Dialogs.Info(Loc.L("start.fail.t"), Loc.L("start.fail.d"));
                     return;
                 }
-                var h = PropertyChanged; if (h != null) h(this, new PropertyChangedEventArgs("Enabled"));
+                Refresh();
                 if (_changed != null) _changed();
             }
         }
 
-        public void Refresh() { var h = PropertyChanged; if (h != null) h(this, new PropertyChangedEventArgs("Enabled")); }
+        public void Refresh()
+        {
+            var h = PropertyChanged; if (h == null) return;
+            h(this, new PropertyChangedEventArgs("Enabled"));
+            h(this, new PropertyChangedEventArgs("Subtitle"));
+        }
     }
 
     public partial class StartupPage : UserControl, IPage
@@ -122,6 +129,11 @@ namespace Tidewrench.Ui.Pages
 
         void OnElevate(object sender, RoutedEventArgs e) { Elevate.Restart(); }
 
+        public static void OfferElevate()
+        {
+            if (Dialogs.Confirm(Loc.L("start.adm.t"), Loc.L("start.adm.d"), Loc.L("drv.adm.ok"), false)) Elevate.Restart();
+        }
+
         static ImageSource GetIcon(string path)
         {
             try
@@ -152,8 +164,9 @@ namespace Tidewrench.Ui.Pages
             if (targets.Count == 0) return;
             string names = string.Join("\n", targets.Take(8).Select(r => "• " + r.Title)) + (targets.Count > 8 ? "\n" + Loc.L("c.andmore", targets.Count - 8) : "");
             if (!Dialogs.Confirm(Loc.L("start.conf.t"), Loc.L("start.conf.d", names), Loc.L("start.conf.ok"), false)) return;
-            foreach (var r in targets) { r.Enabled = false; r.Refresh(); }
+            foreach (var r in targets.Where(r => !StartupManager.NeedsAdmin(r.Item))) { r.Enabled = false; r.Refresh(); }
             UpdateSummary();
+            if (targets.Any(r => StartupManager.NeedsAdmin(r.Item))) OfferElevate();    // один вопрос на все общие записи
         }
     }
 }

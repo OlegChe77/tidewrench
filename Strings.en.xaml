@@ -401,6 +401,9 @@
     <s:String x:Key="start.slowlog">According to the Windows log, it slowed the last boot by {0} s.</s:String>
     <s:String x:Key="start.fail.t">Could not change</s:String>
     <s:String x:Key="start.fail.d">Windows did not allow this entry to be changed. Try running the program as administrator.</s:String>
+    <s:String x:Key="start.adm.t">Administrator rights needed</s:String>
+    <s:String x:Key="start.adm.d">Some programs start for every user of this computer. Changing that requires administrator rights. Tidewrench will restart with a Windows prompt; then flip their switches again.</s:String>
+    <s:String x:Key="start.stale">turning it off earlier had no effect — turn it off again</s:String>
     <s:String x:Key="start.hist">Previous boots: {0}.</s:String>
     <s:String x:Key="start.slowest">Slowing it down the most: {0}.</s:String>
     <s:String x:Key="start.noslow">Windows found no programs that noticeably slow down startup.</s:String>

@@ -20,6 +20,7 @@ namespace Tidewrench.Core
         public string SourceText { get { return Loc.L(Source); } }
         public Advice Advice;
         public bool Enabled;
+        public bool StaleOff;        // общую запись «отключили» в HKCU (до 1.2.1 включительно) — это не действовало
 
         // как найти запись обратно
         public RegistryHive Hive;
@@ -51,6 +52,11 @@ namespace Tidewrench.Core
         // Windows 7 не знает StartupApproved: отключённая запись переносится сюда (в тот же куст), а файл — в резервную папку
         public const string LegacyBase = @"Software\Tidewrench\DisabledStartup\";
 
+        // самопроверка подменяет кусты тестовыми разделами
+        public static Func<RegistryHive, RegistryKey> OpenHive = h => RegistryKey.OpenBaseKey(h, RegistryView.Registry64);
+
+        public static bool NeedsAdmin(StartupItem it) { return it.Hive == RegistryHive.LocalMachine && !Cleaner.IsAdmin; }
+
         public static List<StartupItem> Load()
         {
             var list = new List<StartupItem>();
@@ -80,7 +86,7 @@ namespace Tidewrench.Core
                             ApprovedKey = ApprovedBase + approvedName, ValueName = name
                         };
                         Describe(it, name);
-                        it.Enabled = Native.IsLegacyOs || ReadEnabled(it);
+                        if (Native.IsLegacyOs) it.Enabled = true; else ReadState(it);
                         list.Add(it);
                     }
                 }
@@ -133,7 +139,7 @@ namespace Tidewrench.Core
                             ApprovedKey = ApprovedBase + "StartupFolder", ValueName = fn
                         };
                         Describe(it, Path.GetFileNameWithoutExtension(fn));
-                        it.Enabled = off ? false : Native.IsLegacyOs || ReadEnabled(it);
+                        if (off) it.Enabled = false; else if (Native.IsLegacyOs) it.Enabled = true; else ReadState(it);
                         list.Add(it);
                     }
                 }
@@ -185,33 +191,54 @@ namespace Tidewrench.Core
             else it.Advice = Advice.CanDisable;
         }
 
-        static bool ReadEnabled(StartupItem it)
+        /// <summary>Как и диспетчер задач, Windows держит состояние в том же кусте, что и саму запись.</summary>
+        public static void ReadState(StartupItem it)
         {
-            // Для записей «всех пользователей» и пользователя состояние лежит в HKCU, а если там нет — в HKLM
-            foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+            it.Enabled = ReadApproved(it.Hive, it) ?? true;
+            it.StaleOff = it.Enabled && it.Hive == RegistryHive.LocalMachine
+                && ReadApproved(RegistryHive.CurrentUser, it) == false && !HasUserTwin(it);
+        }
+
+        static bool? ReadApproved(RegistryHive hive, StartupItem it)
+        {
+            try
             {
-                try
+                using (var bk = OpenHive(hive))
+                using (var k = bk.OpenSubKey(it.ApprovedKey))
                 {
-                    using (var bk = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64))
-                    using (var k = bk.OpenSubKey(it.ApprovedKey))
-                    {
-                        if (k == null) continue;
-                        var v = k.GetValue(it.ValueName) as byte[];
-                        if (v == null || v.Length == 0) continue;
-                        return (v[0] & 1) == 0;
-                    }
+                    var v = k == null ? null : k.GetValue(it.ValueName) as byte[];
+                    if (v == null || v.Length == 0) return null;
+                    return (v[0] & 1) == 0;
                 }
-                catch { }
             }
-            return true;
+            catch { return null; }
+        }
+
+        /// <summary>Есть ли у пользователя своя запись с тем же именем — тогда значение в HKCU относится к ней.</summary>
+        static bool HasUserTwin(StartupItem it)
+        {
+            try
+            {
+                if (it.KeyPath == null)
+                    return File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), it.ValueName));
+                using (var bk = OpenHive(RegistryHive.CurrentUser))
+                using (var k = bk.OpenSubKey(it.KeyPath))
+                    return k != null && k.GetValue(it.ValueName) != null;
+            }
+            catch { return true; }
         }
 
         public static bool SetEnabled(StartupItem it, bool enabled)
         {
             if (Native.IsLegacyOs) return SetEnabledLegacy(it, enabled);
+            return WriteState(it, enabled);
+        }
+
+        public static bool WriteState(StartupItem it, bool enabled)
+        {
             try
             {
-                using (var bk = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+                using (var bk = OpenHive(it.Hive))
                 using (var k = bk.CreateSubKey(it.ApprovedKey))
                 {
                     var data = new byte[12];
@@ -220,9 +247,22 @@ namespace Tidewrench.Core
                     k.SetValue(it.ValueName, data, RegistryValueKind.Binary);
                 }
                 it.Enabled = enabled;
+                it.StaleOff = false;
+                if (it.Hive == RegistryHive.LocalMachine && !HasUserTwin(it)) RemoveUserState(it);
                 return true;
             }
             catch { return false; }
+        }
+
+        static void RemoveUserState(StartupItem it)
+        {
+            try
+            {
+                using (var bk = OpenHive(RegistryHive.CurrentUser))
+                using (var k = bk.OpenSubKey(it.ApprovedKey, true))
+                    if (k != null) k.DeleteValue(it.ValueName, false);
+            }
+            catch { }
         }
 
         /// <summary>Windows 7: переносим запись между Run и резервным разделом (или файл между папкой автозагрузки и резервной).</summary>

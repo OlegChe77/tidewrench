@@ -401,6 +401,9 @@
     <s:String x:Key="start.slowlog">По журналу Windows замедлила последнюю загрузку на {0} с.</s:String>
     <s:String x:Key="start.fail.t">Не удалось изменить</s:String>
     <s:String x:Key="start.fail.d">Windows не разрешила изменить эту запись. Попробуйте запустить программу от имени администратора.</s:String>
+    <s:String x:Key="start.adm.t">Нужны права администратора</s:String>
+    <s:String x:Key="start.adm.d">Есть программы, которые запускаются для всех пользователей компьютера. Чтобы изменить их запуск, нужны права администратора. Программа перезапустится с запросом Windows, после этого переключите их ещё раз.</s:String>
+    <s:String x:Key="start.stale">раньше отключение не сработало — выключите ещё раз</s:String>
     <s:String x:Key="start.hist">Прошлые включения: {0}.</s:String>
     <s:String x:Key="start.slowest">Сильнее всего замедляют: {0}.</s:String>
     <s:String x:Key="start.noslow">Windows не нашла программ, которые заметно тормозят включение.</s:String>

@@ -126,6 +126,39 @@ namespace Tidewrench.Core
                 using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(sk + @"\Run"))
                     check("win7: and back", mv3 && k != null && k.GetValue("app") != null);
                 try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(sk, false); } catch { }
+
+                // --- Автозагрузка: состояние — в кусте самой записи (кусты подменены тестовыми разделами) ---
+                string hk = @"Software\Tidewrench-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+                var realHive = StartupManager.OpenHive;
+                try
+                {
+                    StartupManager.OpenHive = h => Microsoft.Win32.Registry.CurrentUser.CreateSubKey(hk + (h == Microsoft.Win32.RegistryHive.LocalMachine ? @"\lm" : @"\cu"));
+                    Func<Microsoft.Win32.RegistryHive, StartupItem> itemOf = h => new StartupItem { Hive = h, KeyPath = "Run", ApprovedKey = "Approved", ValueName = "app" };
+                    Func<string, int> stateOf = side =>
+                    {
+                        using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(hk + side + @"\Approved"))
+                        {
+                            var v = k == null ? null : k.GetValue("app") as byte[];
+                            return v == null ? -1 : v[0];
+                        }
+                    };
+                    var all = itemOf(Microsoft.Win32.RegistryHive.LocalMachine);
+                    using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(hk + @"\cu\Approved")) k.SetValue("app", new byte[] { 3, 0, 0, 0 });
+                    StartupManager.ReadState(all);
+                    check("startup: old HKCU mark does not turn off an all-users entry, it is flagged", all.Enabled && all.StaleOff);
+                    bool w = StartupManager.WriteState(all, false); StartupManager.ReadState(all);
+                    check("startup: all-users state goes to HKLM, the useless HKCU mark is removed", w && stateOf(@"\lm") == 3 && stateOf(@"\cu") == -1 && !all.Enabled && !all.StaleOff);
+                    var own = itemOf(Microsoft.Win32.RegistryHive.CurrentUser);
+                    using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(hk + @"\cu\Run")) k.SetValue("app", "x.exe");
+                    w = StartupManager.WriteState(own, false) && StartupManager.WriteState(all, true);
+                    StartupManager.ReadState(own); StartupManager.ReadState(all);
+                    check("startup: user entry of the same name keeps its own state", w && stateOf(@"\cu") == 3 && stateOf(@"\lm") == 2 && !own.Enabled && all.Enabled && !all.StaleOff);
+                }
+                finally
+                {
+                    StartupManager.OpenHive = realHive;
+                    try { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(hk, false); } catch { }
+                }
                 System.Windows.Media.GlyphTypeface igt = null;
                 foreach (var tf in App.IconFallbackFont().GetTypefaces()) if (tf.TryGetGlyphTypeface(out igt)) break;
                 var codes = new[] { 0xE70D, 0xE70E, 0xE711, 0xE71D, 0xE721, 0xE72C, 0xE73E, 0xE74A, 0xE74D, 0xE767, 0xE768, 0xE777, 0xE783, 0xE7A7, 0xE7B8, 0xE7BA, 0xE7E8, 0xE7EF, 0xE7F4, 0xE81C,
