@@ -34,6 +34,7 @@ A small Windows program for ordinary people: check how healthy your PC is, clean
 
 - **Overview**: live CPU and memory chart, an overall score from 0 to 100, and a short list of what to fix.
 - **Cleanup**: temporary files, browser cache, thumbnails, error dumps and more. Only known safe locations are touched; your documents, photos, passwords and bookmarks are not. Files you remove by hand (large files, duplicates, tidy-up) go to the Recycle Bin, with an Undo bar.
+- **Programs**: the list of installed programs and Store apps with size and install date. **Remove** runs the program's own uninstaller and then looks for leftovers (folders, shortcuts, startup entries, services, scheduled tasks, registry keys): only what surely belongs to the program is ticked, files go to the Recycle Bin, a `.reg` backup is saved before registry keys and services are removed. **Disable** keeps the program installed but switches off its startup entries, services and scheduled tasks; **Enable** puts everything back as it was.
 - **Registry**: leftovers of removed programs (uninstall records and app paths pointing to missing files, dead startup entries, the program-name cache) and the history of recent commands and files. Every entry is shown with its key, value and reason; only the ones you tick are deleted, a `.reg` backup is saved first and can be restored with a button.
 - **Disk map**: a treemap of what takes up space, plus a list of the largest files.
 - **Duplicates**: finds identical files (size, then a 64 KB check, then SHA-256; files from 1 MB).
@@ -51,11 +52,13 @@ A small Windows program for ordinary people: check how healthy your PC is, clean
 
 ![Drivers and BIOS](docs/img/drivers-en.png)
 
+![Programs: leftovers after removal (made-up example program)](docs/img/programs-en.png)
+
 ## Requirements
 
 - Windows 10 version 1903 or newer, or Windows 11, 64-bit.
 - .NET Framework 4.8. It is built into Windows 10 1903+ and Windows 11. On older Windows 10 and on Windows 7 you need to install it first.
-- **Windows 7 SP1 and 8.1**: there is a separate build, [Tidewrench-win7-1.2.2.zip](https://github.com/OlegChe77/tidewrench/releases/download/win7-1.2.2/Tidewrench-win7-1.2.2.zip) (it has a short note inside). It updates itself only from its own Windows 7 builds. Disks show the SMART status without wear and temperature, and disabled startup programs are moved to a backup registry key or folder, because these versions of Windows have no switch for that.
+- **Windows 7 SP1 and 8.1**: there is a separate build, [Tidewrench-win7-1.3.0.zip](https://github.com/OlegChe77/tidewrench/releases/download/win7-1.3.0/Tidewrench-win7-1.3.0.zip) (it has a short note inside). It updates itself only from its own Windows 7 builds. Disks show the SMART status without wear and temperature, and disabled startup programs are moved to a backup registry key or folder, because these versions of Windows have no switch for that.
 
 ## How to run
 
