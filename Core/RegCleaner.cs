@@ -258,7 +258,7 @@ namespace Tidewrench.Core
             return deleted;
         }
 
-        static bool Export(string key, string file)
+        internal static bool Export(string key, string file)
         {
             return RunReg("export \"" + key + "\" \"" + file + "\" /y") && File.Exists(file) && new FileInfo(file).Length > 0;
         }

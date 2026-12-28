@@ -112,7 +112,7 @@ namespace Tidewrench.Core
             catch { }
         }
 
-        static string LegacyFolder(RegistryHive hive)
+        internal static string LegacyFolder(RegistryHive hive)
         {
             var root = hive == RegistryHive.LocalMachine ? Environment.SpecialFolder.CommonApplicationData : Environment.SpecialFolder.ApplicationData;
             return Path.Combine(Environment.GetFolderPath(root), "Tidewrench", "DisabledStartup", "StartupFolder");
@@ -162,7 +162,7 @@ namespace Tidewrench.Core
         }
 
         static readonly string[] SystemWords = { "microsoft", "windows", "intel", "realtek", "nvidia", "advanced micro", "amd", "synaptics", "elan", "logitech", "bluetooth" };
-        static readonly string[] AvWords = { "kaspersky", "dr.web", "doctor web", "eset", "avast", "avg", "norton", "bitdefender", "malwarebytes", "mcafee", "defender", "securityhealth", "антивирус" };
+        internal static readonly string[] AvWords = { "kaspersky", "dr.web", "doctor web", "eset", "avast", "avg", "norton", "bitdefender", "malwarebytes", "mcafee", "defender", "securityhealth", "антивирус" };
 
         static void Describe(StartupItem it, string fallbackName)
         {

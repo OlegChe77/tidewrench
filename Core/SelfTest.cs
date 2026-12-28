@@ -13,6 +13,288 @@ namespace Tidewrench.Core
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         static int LhmProbe(HwSnapshot s) { using (var l = new LhmSession()) { var n = l.Read(s); System.Threading.Thread.Sleep(500); return l.Read(s); } }
 
+        /// <summary>Всё — в своей временной папке и своём разделе HKCU; настоящие программы только читаются.</summary>
+        static void ProgramsTest(StringBuilder sb, Action<string, bool> check)
+        {
+            string id = Guid.NewGuid().ToString("N").Substring(0, 8);
+            string root = Path.Combine(Path.GetTempPath(), "tw-prg-" + id), reg = @"Software\Tidewrench-selftest-" + id, taskName = "Tidewrench-selftest-" + id;
+            var hkcu = Microsoft.Win32.Registry.CurrentUser;
+            var res = new Leftovers.CleanResult();
+            try
+            {
+                Func<string[], string> mk = parts => { var d = Path.Combine(new[] { root }.Concat(parts).ToArray()); Directory.CreateDirectory(d); File.WriteAllText(Path.Combine(d, "data.txt"), "x"); return d; };
+                string dir = mk(new[] { "pf", "Acme", "Photo Studio" }), exe = Path.Combine(dir, "studio.exe");
+                File.WriteAllText(exe, "MZ");
+                string exact = mk(new[] { "data", "Acme Photo Studio" }), similar = mk(new[] { "data", "Acme Photo Studio Extras" }), foreign = mk(new[] { "data", "Acme Photo Viewer" }),
+                    shared = mk(new[] { "data", "Microsoft", "Windows" }), vendor = mk(new[] { "local", "Acme", "Photo Studio" }), vendorOther = mk(new[] { "local", "Acme", "Viewer" }),
+                    other = mk(new[] { "pf", "Acme", "Photo Viewer" }), menu = Path.Combine(root, "menu", "Acme Photo Studio"), desk = Path.Combine(root, "desk");
+                Directory.CreateDirectory(menu); Directory.CreateDirectory(desk);
+                var sta = new Thread(() =>
+                {
+                    Type ws = Type.GetTypeFromProgID("WScript.Shell"); object sh = Activator.CreateInstance(ws);
+                    foreach (var lnk in new[] { Path.Combine(menu, "Studio.lnk"), Path.Combine(desk, "Studio.lnk") })
+                    {
+                        object l = ws.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
+                        l.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, l, new object[] { exe });
+                        l.GetType().InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, l, null);
+                    }
+                });
+                sta.SetApartmentState(ApartmentState.STA); sta.Start(); sta.Join();
+
+                // деинсталлятор-пустышка: сразу выходит, а запись из списка убирает порождённый им процесс (как NSIS и Inno)
+                string un = Path.Combine(dir, "uninstall.cmd"), child = Path.Combine(dir, "child.cmd");
+                File.WriteAllText(un, "@echo off\r\nstart \"\" /b cmd /c \"%~dp0child.cmd\"\r\nexit /b 0\r\n", Encoding.Default);
+                File.WriteAllText(child, "@echo off\r\nping -n 3 127.0.0.1 >nul\r\nreg delete \"HKCU\\" + reg + "\\Uninstall\\studio\" /f >nul\r\n", Encoding.Default);
+
+                Action<string, object[]> set = (key, pairs) =>
+                {
+                    using (var k = hkcu.CreateSubKey(reg + "\\" + key))
+                        for (int i = 0; i < pairs.Length; i += 2) k.SetValue((string)pairs[i], pairs[i + 1]);
+                };
+                set(@"Uninstall\studio", new object[] { "DisplayName", "Acme Photo Studio 2.5 (x64)", "Publisher", "Acme Inc.", "DisplayVersion", "2.5", "InstallDate", "20260301", "EstimatedSize", 2048,
+                    "InstallLocation", dir + "\\", "UninstallString", "\"" + un + "\"" });
+                set(@"Uninstall\viewer", new object[] { "DisplayName", "Acme Photo Viewer", "Publisher", "Acme Inc.", "InstallLocation", other, "UninstallString", "\"" + Path.Combine(other, "u.exe") + "\"" });
+                set(@"Uninstall\drv", new object[] { "DisplayName", "Acme Chipset Driver", "UninstallString", "x.exe" });
+                set(@"Uninstall\hidden", new object[] { "DisplayName", "Acme Core", "SystemComponent", 1, "UninstallString", "x.exe" });
+                set(@"Uninstall\noname", new object[] { "UninstallString", "x.exe" });
+                set(@"Uninstall\{11111111-2222-3333-4444-555555555555}", new object[] { "DisplayName", "Acme Msi", "WindowsInstaller", 1, "UninstallString", "MsiExec.exe /I{11111111-2222-3333-4444-555555555555}" });
+                set(@"Soft\Acme Photo Studio", new object[] { "a", "1" });
+                set(@"Soft\Acme\Photo Studio", new object[] { "a", "1" });
+                set(@"Soft\Acme\Photo Viewer", new object[] { "a", "1" });
+                set(@"Soft\Microsoft", new object[] { "a", "1" });
+                set("Run", new object[] { "StudioTray", "\"" + exe + "\" /tray", "Other", @"C:\Windows\explorer.exe" });
+                set(@"AppPaths\studio.exe", new object[] { "", exe });
+                set(@"Services\AcmeSvc", new object[] { "ImagePath", "\"" + exe + "\" -s", "Type", 16 });
+                set(@"Services\AcmeDrv", new object[] { "ImagePath", @"\??\" + Path.Combine(dir, "acme.sys"), "Type", 1 });
+                set(@"Services\Other", new object[] { "ImagePath", @"C:\Windows\System32\svchost.exe -k x", "Type", 32 });
+
+                var cu = Microsoft.Win32.RegistryHive.CurrentUser;
+                Func<string, System.Collections.Generic.KeyValuePair<Microsoft.Win32.RegistryHive, string>> at = k => new System.Collections.Generic.KeyValuePair<Microsoft.Win32.RegistryHive, string>(cu, reg + "\\" + k);
+                var env = new ProgramEnv { ServicesHive = cu, ServicesKey = reg + "\\Services", Tasks = true };
+                env.UninstallKeys.Add(at("Uninstall")); env.SoftwareKeys.Add(at("Soft")); env.RunKeys.Add(at("Run")); env.AppPathKeys.Add(at("AppPaths"));
+                foreach (var f in new[] { "pf", "data", "local" }) env.FolderRoots.Add(Path.Combine(root, f));
+                env.ShortcutDirs.Add(Path.Combine(root, "menu")); env.ShortcutDirs.Add(desk);
+                env.Protected.AddRange(env.FolderRoots.Concat(env.ShortcutDirs));
+
+                var apps = Programs.List(env);
+                var app = apps.FirstOrDefault(a => a.Name.StartsWith("Acme Photo Studio"));
+                check("programs: list reads name, publisher, version, size, date, folder; entries without a name are skipped", apps.Count == 5 && app != null && app.Publisher == "Acme Inc."
+                    && app.Version == "2.5" && app.SizeBytes == 2048 * 1024 && app.Installed == new DateTime(2026, 3, 1) && string.Equals(app.InstallDir, dir, StringComparison.OrdinalIgnoreCase));
+                check("programs: drivers and system components are marked", apps.First(a => a.Name == "Acme Chipset Driver").System == SysKind.Driver && apps.First(a => a.Name == "Acme Core").System == SysKind.Component
+                    && app.System == SysKind.None && Programs.Classify("Microsoft Visual C++ 2015-2022 Redistributable (x64)", "Microsoft", false, "", "") == SysKind.Runtime
+                    && Programs.Classify("Security Update (KB5001234)", "Microsoft", false, "", "") == SysKind.Update);
+                var msi = Programs.UninstallCommand(apps.First(a => a.Name == "Acme Msi"));
+                string cf, ca;
+                check("programs: uninstall commands (msiexec /x instead of /I, unquoted path with spaces)", msi.FileName.EndsWith("msiexec.exe") && msi.Arguments == "/x {11111111-2222-3333-4444-555555555555}"
+                    && Programs.Split(@"C:\Program Files\A B\unins000.exe /SILENT", out cf, out ca) && cf == @"C:\Program Files\A B\unins000.exe" && ca == "/SILENT"
+                    && Programs.UninstallCommand(apps.First(a => a.Name == "Acme Photo Viewer")) == null);
+
+                string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows), pfReal = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                var real = ProgramEnv.Real();
+                check("programs: system and shared folders are never a program folder", new[] { @"C:\", win, win + @"\System32", pfReal, pfReal + @"\Common Files\Acme", Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + @"\Programs", @"D:\Games", @"\\server\share\app", "app" }
+                    .All(d => !Programs.IsOwnFolder(d, "Acme Photo Studio", real)) && Programs.IsOwnFolder(pfReal + @"\Acme\Photo Studio", "Acme Photo Studio", real));
+
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                bool ran = Programs.RunUninstall(Programs.UninstallCommand(app), new CancellationTokenSource(30000).Token);
+                check("programs: waits for the uninstaller and the process it leaves behind (" + clock.ElapsedMilliseconds + " ms)", ran && clock.ElapsedMilliseconds >= 1500 && clock.ElapsedMilliseconds < 25000 && !Programs.IsStillInstalled(app));
+
+                var st = new System.Diagnostics.ProcessStartInfo("schtasks.exe", "/create /f /tn \"" + taskName + "\" /sc once /st 00:00 /tr \"\\\"" + exe + "\\\"\"") { UseShellExecute = false, CreateNoWindow = true };
+                using (var p = System.Diagnostics.Process.Start(st)) p.WaitForExit(20000);
+
+                var traces = Leftovers.Scan(app, env, Programs.List(env), false, CancellationToken.None);
+                foreach (var t in traces) sb.AppendLine("INFO trace " + t.Kind + (t.Checked ? " [x] " : " [ ] ") + t.Path.Replace(root, "~").Replace(reg, "~") + " (" + t.Why + ")");
+                Func<TraceKind, string, Trace> find = (kind, end) => traces.FirstOrDefault(t => t.Kind == kind && t.Path.EndsWith(end, StringComparison.OrdinalIgnoreCase));
+                Func<string, Trace> folder = d => traces.FirstOrDefault(t => t.Kind == TraceKind.Folder && string.Equals(t.Path, d, StringComparison.OrdinalIgnoreCase));
+                check("traces: install folder, folder named after the program and publisher\\product are ticked", new[] { dir, exact, vendor, menu }.All(d => folder(d) != null && folder(d).Checked));
+                check("traces: similar name is shown without a tick", folder(similar) != null && !folder(similar).Checked);
+                check("traces: other program's, shared and root folders are not offered", folder(foreign) == null && folder(other) == null && folder(vendorOther) == null
+                    && !traces.Any(t => t.Path.IndexOf("\\Microsoft", StringComparison.OrdinalIgnoreCase) >= 0) && env.Protected.All(d => folder(d) == null));
+                check("traces: desktop shortcut and startup entry that point into the folder", find(TraceKind.Shortcut, @"desk\Studio.lnk") != null && find(TraceKind.Autorun, ": StudioTray") != null && !traces.Any(t => t.Path.EndsWith(": Other")));
+                check("traces: service ticked, driver not, foreign service not offered", find(TraceKind.Service, "AcmeSvc") != null && (find(TraceKind.Service, "AcmeSvc").Checked || !Cleaner.IsAdmin)
+                    && find(TraceKind.Service, "AcmeDrv") != null && !find(TraceKind.Service, "AcmeDrv").Checked && find(TraceKind.Service, "Other") == null);
+                check("traces: scheduled task is found", find(TraceKind.Task, taskName) != null);
+                check("traces: registry keys of the program, not of the other one", find(TraceKind.Registry, @"Soft\Acme Photo Studio") != null && find(TraceKind.Registry, @"Soft\Acme\Photo Studio") != null
+                    && find(TraceKind.Registry, @"AppPaths\studio.exe") != null && find(TraceKind.Registry, "Photo Viewer") == null && find(TraceKind.Registry, @"\Microsoft") == null && find(TraceKind.Registry, @"Soft\Acme") == null);
+                var forced = Leftovers.Scan(app, env, Programs.List(env), true, CancellationToken.None);
+                check("traces: nothing is ticked when the uninstaller is missing", forced.Count > 0 && forced.All(t => !t.Checked));
+
+                var chosen = traces.Where(t => t.Checked && t.Kind != TraceKind.Service).ToList();
+                var th = new Thread(() => res = Leftovers.Clean(chosen, env));
+                th.SetApartmentState(ApartmentState.STA); th.Start(); th.Join();
+                sb.AppendLine("INFO trace clean: done " + res.Done + ", failed " + res.Failed);
+                check("traces: ticked folders and shortcuts go, unticked and foreign stay", res.Failed == 0 && !Directory.Exists(dir) && !Directory.Exists(exact) && !Directory.Exists(menu)
+                    && !File.Exists(Path.Combine(desk, "Studio.lnk")) && Directory.Exists(similar) && Directory.Exists(foreign) && Directory.Exists(other) && Directory.Exists(shared));
+                using (var k = hkcu.OpenSubKey(reg + "\\Run"))
+                    check("traces: registry entries removed with a .reg backup, neighbours kept", k.GetValue("StudioTray") == null && k.GetValue("Other") != null && hkcu.OpenSubKey(reg + @"\Soft\Acme Photo Studio") == null
+                        && hkcu.OpenSubKey(reg + @"\Soft\Acme\Photo Viewer") != null && res.Backup != null && File.Exists(res.Backup));
+                check("traces: registry comes back from the backup", RegCleaner.Restore(res.Backup) && hkcu.OpenSubKey(reg + @"\Soft\Acme Photo Studio") != null);
+                check("traces: folder comes back from the recycle bin", Recycler.Restore(new[] { exact }) == 1 && File.Exists(Path.Combine(exact, "data.txt")));
+                check("traces: the task is gone", Leftovers.Scan(app, env, Programs.List(env), false, CancellationToken.None).All(t => t.Kind != TraceKind.Task));
+
+                // настоящий список — только чтение
+                var all = Programs.List(real);
+                sb.AppendLine("INFO programs installed: " + all.Count + " (system " + all.Count(a => a.System != SysKind.None) + ", store " + all.Count(a => a.IsStore)
+                    + ", with folder " + all.Count(a => a.InstallDir != null) + ", removable " + all.Count(a => Programs.UninstallCommand(a) != null) + ")");
+                check("programs: the real list is read and every program folder is safe", all.Count > 0 && all.All(a => a.InstallDir == null || a.IsStore || Programs.IsOwnFolder(a.InstallDir, a.Name, real)));
+                foreach (var a in all.Where(a => a.System == SysKind.None && !a.IsStore).Take(12))
+                    sb.AppendLine("INFO program: " + a.Name + " | " + a.InstallDir + " | would-be traces: "
+                        + string.Join("; ", Leftovers.Scan(a, real, all, false, CancellationToken.None).Select(t => (t.Checked ? "[x] " : "[ ] ") + t.Path)));
+            }
+            finally
+            {
+                try { using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("schtasks.exe", "/delete /f /tn \"" + taskName + "\"") { UseShellExecute = false, CreateNoWindow = true })) p.WaitForExit(20000); } catch { }
+                try { hkcu.DeleteSubKeyTree(reg, false); } catch { }
+                try { Directory.Delete(root, true); } catch { }
+                try { if (res.Backup != null) File.Delete(res.Backup); } catch { }
+                try { foreach (var f in Directory.GetFiles(RegCleaner.BackupDir, "task-*-" + taskName + ".xml")) File.Delete(f); } catch { }
+            }
+        }
+
+        /// <summary>Службы только в памяти: настоящих самопроверка не касается.</summary>
+        sealed class FakeServices : ServiceControl
+        {
+            public sealed class Svc { public int Start; public bool Delayed, Running; }
+            public readonly System.Collections.Generic.Dictionary<string, Svc> All = new System.Collections.Generic.Dictionary<string, Svc>();
+            public override bool Read(ProgramEnv env, string name, out int start, out bool delayed, out bool running)
+            {
+                Svc s; bool ok = All.TryGetValue(name, out s);
+                start = ok ? s.Start : 0; delayed = ok && s.Delayed; running = ok && s.Running;
+                return ok;
+            }
+            public override bool SetStart(string name, int start, bool delayed) { All[name].Start = start; All[name].Delayed = delayed; return true; }
+            public override bool Stop(string name) { All[name].Running = false; return true; }
+            public override bool Start(string name) { All[name].Running = true; return true; }
+        }
+
+        /// <summary>«Отключить» и «Включить»: выдуманная программа, свои папки, раздел HKCU, задание и службы в памяти.</summary>
+        static void DisableTest(StringBuilder sb, Action<string, bool> check)
+        {
+            string id = Guid.NewGuid().ToString("N").Substring(0, 8);
+            string root = Path.Combine(Path.GetTempPath(), "tw-off-" + id), reg = @"Software\Tidewrench-selftest-off-" + id, taskName = "Tidewrench-selftest-off-" + id;
+            var hkcu = Microsoft.Win32.Registry.CurrentUser;
+            var cu = Microsoft.Win32.RegistryHive.CurrentUser;
+            try
+            {
+                string dir = Path.Combine(root, "pf", "Acme Player"), otherDir = Path.Combine(root, "pf", "Acme Viewer"), startup = Path.Combine(root, "startup");
+                foreach (var d in new[] { dir, otherDir, startup }) Directory.CreateDirectory(d);
+                string exe = Path.Combine(dir, "player.exe"), otherExe = Path.Combine(otherDir, "viewer.exe"), lnk = Path.Combine(startup, "Player helper.lnk"), foreignLnk = Path.Combine(startup, "Viewer.lnk");
+                File.WriteAllText(exe, "MZ"); File.WriteAllText(otherExe, "MZ");
+                var sta = new Thread(() =>
+                {
+                    Type ws = Type.GetTypeFromProgID("WScript.Shell"); object sh = Activator.CreateInstance(ws);
+                    foreach (var pair in new[] { new[] { lnk, exe }, new[] { foreignLnk, otherExe } })
+                    {
+                        object l = ws.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { pair[0] });
+                        l.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, l, new object[] { pair[1] });
+                        l.GetType().InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, l, null);
+                    }
+                });
+                sta.SetApartmentState(ApartmentState.STA); sta.Start(); sta.Join();
+
+                Action<string, object[]> set = (key, pairs) =>
+                {
+                    using (var k = hkcu.CreateSubKey(reg + "\\" + key))
+                        for (int i = 0; i < pairs.Length; i += 2) k.SetValue((string)pairs[i], pairs[i + 1]);
+                };
+                Func<string, string, object> get = (key, name) => { using (var k = hkcu.OpenSubKey(reg + "\\" + key)) return k == null ? null : k.GetValue(name); };
+                string cmd = "\"" + exe + "\" /tray";
+                set("Run", new object[] { "PlayerTray", cmd, "PlayerOff", "\"" + exe + "\" /old", "Viewer", otherExe });
+                set("RunOnce", new object[] { "PlayerSetup", cmd });
+                var offBytes = new byte[] { 3, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8 };
+                set(@"Approved\Run", new object[] { "PlayerOff", offBytes });
+                var onBytes = new byte[] { 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+                set(@"Approved\StartupFolder", new object[] { "Player helper.lnk", onBytes });
+                set(@"Services\AcmeSvc", new object[] { "ImagePath", "\"" + exe + "\" -s", "Type", 16 });
+                set(@"Services\AcmeIdle", new object[] { "ImagePath", "\"" + exe + "\" -i", "Type", 16 });
+                set(@"Services\AcmeDrv", new object[] { "ImagePath", @"\??\" + Path.Combine(dir, "a.sys"), "Type", 1 });
+                set(@"Services\ViewerSvc", new object[] { "ImagePath", "\"" + otherExe + "\"", "Type", 16 });
+                var svc = new FakeServices();
+                svc.All["AcmeSvc"] = new FakeServices.Svc { Start = 2, Delayed = true, Running = true };
+                svc.All["AcmeIdle"] = new FakeServices.Svc { Start = 4 };
+                svc.All["AcmeDrv"] = new FakeServices.Svc { Start = 3 };
+                svc.All["ViewerSvc"] = new FakeServices.Svc { Start = 2, Running = true };
+
+                Func<ProgramEnv> newEnv = () =>
+                {
+                    var e = new ProgramEnv { ServicesHive = cu, ServicesKey = reg + "\\Services", Tasks = true, ServiceControl = svc, Legacy = false,
+                        UserStartupDir = startup, CommonStartupDir = Path.Combine(root, "startup-all"), ApprovedBase = reg + @"\Approved\", LegacyBase = reg + @"\Legacy\",
+                        LegacyFolder = h => Path.Combine(root, "kept"), DisabledFile = Path.Combine(root, "state", "disabled.json") };
+                    foreach (var k in new[] { "Run", "RunOnce" }) e.RunKeys.Add(new System.Collections.Generic.KeyValuePair<Microsoft.Win32.RegistryHive, string>(cu, reg + "\\" + k));
+                    return e;
+                };
+                var st = new System.Diagnostics.ProcessStartInfo("schtasks.exe", "/create /f /tn \"" + taskName + "\" /sc once /st 00:00 /tr \"\\\"" + exe + "\\\"\"") { UseShellExecute = false, CreateNoWindow = true };
+                using (var p = System.Diagnostics.Process.Start(st)) p.WaitForExit(20000);
+                Func<bool> taskOn = () => (bool)Leftovers.Scheduler().GetFolder("\\").GetTask(taskName).Enabled;
+
+                var app = new InstalledApp { Name = "Acme Player", Key = "player", Hive = cu, InstallDir = dir };
+                var viewer = new InstalledApp { Name = "Acme Viewer", Key = "viewer", Hive = cu, InstallDir = otherDir };
+                var others = new[] { app, viewer };
+                var env = newEnv();
+                var found = Disabler.Find(app, env, others);
+                foreach (var t in found) sb.AppendLine("INFO off " + t.Kind + " " + t.Path.Replace(root, "~").Replace(reg, "~"));
+                Func<string, bool> has = end => found.Any(t => t.Path.EndsWith(end, StringComparison.OrdinalIgnoreCase));
+                check("disable: finds only the program's active startup entries, shortcut, service and task", found.Count == 4 && has(": PlayerTray") && has("Player helper.lnk") && has("AcmeSvc") && has(taskName)
+                    && found.All(t => t.Checked));
+                check("disable: nothing for a system component, a shared or an unknown folder",
+                    Disabler.Find(new InstalledApp { Name = "Acme Player", Key = "player", Hive = cu, InstallDir = dir, System = SysKind.Component }, env, others).Count == 0
+                    && Disabler.Find(app, env, new[] { app, new InstalledApp { Key = "x", Name = "Acme Plugin", InstallDir = Path.Combine(dir, "plugin") } }).Count == 0
+                    && !Disabler.CanDisable(new InstalledApp { Name = "Acme Player" }));
+
+                var res = Disabler.Disable(app, found, env);
+                var tray = get(@"Approved\Run", "PlayerTray") as byte[];
+                var help = get(@"Approved\StartupFolder", "Player helper.lnk") as byte[];
+                check("disable: startup entry and shortcut are switched off like Task Manager does, the command stays", res.Done == 4 && res.Failed == 0 && tray != null && tray[0] == 3 && help != null && help[0] == 3
+                    && (string)get("Run", "PlayerTray") == cmd && File.Exists(lnk));
+                check("disable: service stopped and disabled, task disabled", svc.All["AcmeSvc"].Start == 4 && !svc.All["AcmeSvc"].Running && !taskOn());
+                check("disable: foreign service, driver and RunOnce are untouched", svc.All["ViewerSvc"].Running && svc.All["ViewerSvc"].Start == 2 && svc.All["AcmeDrv"].Start == 3
+                    && get(@"Approved\Run", "PlayerSetup") == null && get(@"Approved\Run", "Viewer") == null);
+                check("disable: a second search finds nothing left", Disabler.Find(app, env, others).Count == 0);
+                Disabler.Disable(app, found, env);      // повторное нажатие не должно запомнить «отключено» как прежнее состояние
+
+                env = newEnv();      // «перезапуск программы»: всё берётся из файла
+                var saved = Disabler.Load(env);
+                check("disable: previous state is on disk (" + (saved.Count == 1 ? saved[0].Items.Count : 0) + " items)", saved.Count == 1 && saved[0].Is(app) && saved[0].Items.Count == 4);
+                var back = Disabler.Restore(saved[0], env);
+                check("enable: startup entries return to exactly what they were", back.Done == 4 && back.Failed == 0 && get(@"Approved\Run", "PlayerTray") == null
+                    && ((byte[])get(@"Approved\StartupFolder", "Player helper.lnk")).SequenceEqual(onBytes) && ((byte[])get(@"Approved\Run", "PlayerOff")).SequenceEqual(offBytes));
+                check("enable: service start type and running state, task are back", svc.All["AcmeSvc"].Start == 2 && svc.All["AcmeSvc"].Delayed && svc.All["AcmeSvc"].Running && taskOn() && Disabler.Load(env).Count == 0);
+
+                env = newEnv(); env.Legacy = true; env.Tasks = false;
+                var old = Disabler.Find(app, env, others).Where(t => t.Kind == TraceKind.Autorun && !t.Path.EndsWith(": PlayerOff")).ToList();
+                Disabler.Disable(app, old, env);
+                check("win7: disable moves the Run value and the startup shortcut aside", old.Count == 2 && get("Run", "PlayerTray") == null && (string)get(@"Legacy\Run", "PlayerTray") == cmd
+                    && !File.Exists(lnk) && File.Exists(Path.Combine(root, "kept", "Player helper.lnk")) && File.Exists(foreignLnk));
+                Disabler.Restore(Disabler.Load(env)[0], env);
+                check("win7: enable puts them back", (string)get("Run", "PlayerTray") == cmd && get(@"Legacy\Run", "PlayerTray") == null && File.Exists(lnk) && Disabler.Load(env).Count == 0);
+
+                env = newEnv(); env.Tasks = false;
+                Disabler.Disable(app, Disabler.Find(app, env, others).Where(t => t.Kind == TraceKind.Service).ToList(), env);
+                svc.All.Remove("AcmeSvc");
+                Disabler.Restore(Disabler.Load(env)[0], env);
+                check("enable: a service that no longer exists is forgotten", Disabler.Load(env).Count == 0);
+                File.WriteAllText(env.DisabledFile, "{ broken");
+                check("disable: an unreadable state file is kept aside", Disabler.Load(env).Count == 0 && File.Exists(env.DisabledFile + ".bad"));
+
+                // настоящая система — только чтение: ничего не отключаем
+                var real = ProgramEnv.Real();
+                int start; bool delayed, running;
+                check("disable: a real service is read correctly", real.ServiceControl.Read(real, "EventLog", out start, out delayed, out running) && start == 2 && running);
+                var all = Programs.List(real);
+                foreach (var a in all.Where(Disabler.CanDisable))
+                {
+                    var f = Disabler.Find(a, real, all);
+                    if (f.Count > 0) sb.AppendLine("INFO would disable: " + a.Name + " | " + string.Join("; ", f.Select(t => t.Kind + " " + t.Path)));
+                }
+            }
+            finally
+            {
+                try { using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("schtasks.exe", "/delete /f /tn \"" + taskName + "\"") { UseShellExecute = false, CreateNoWindow = true })) p.WaitForExit(20000); } catch { }
+                try { hkcu.DeleteSubKeyTree(reg, false); } catch { }
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
         public static void Run(string outFile)
         {
             var sb = new StringBuilder();
@@ -340,6 +622,10 @@ namespace Tidewrench.Core
                     }
                 }
 
+                // --- Программы: список, удаление и следы на выдуманной программе ---
+                ProgramsTest(sb, check);
+                DisableTest(sb, check);
+
                 // --- Форматирование ---
                 check("Fmt.Size(1536) = 1,5 КБ", Fmt.Size(1536) == "1,5 КБ");
                 check("Fmt.Plural(2) = 2 файла", Fmt.Plural(2, "p.file") == "2 файла");
@@ -388,6 +674,7 @@ namespace Tidewrench.Core
                 check("en: driver texts are English", Drivers.Installed().All(d => !System.Text.RegularExpressions.Regex.IsMatch(d.ClassText + d.AgeText + d.Line, "[А-Яа-я]")));
                 foreach (var d in DiskHealth.Read()) check("en: disk '" + d.Title + "' texts are English", !System.Text.RegularExpressions.Regex.IsMatch(d.Verdict + d.Detail + d.Facts, "[А-Яа-я]"));
 
+                check("en: programs-page strings are English", en.Keys.Cast<string>().Where(k => k.StartsWith("prg.") || k.StartsWith("tr.")).All(k => !System.Text.RegularExpressions.Regex.IsMatch((string)en[k], "[А-Яа-я]")));
                 var ruKeys = ru.Keys.Cast<string>().ToList(); var enKeys = en.Keys.Cast<string>().ToList();
                 check("strings: same keys in ru and en (" + ruKeys.Count + ")", ruKeys.Count == enKeys.Count && ruKeys.All(k => en.Contains(k)));
                 var ph = new System.Text.RegularExpressions.Regex(@"\{(\d+)\}");
