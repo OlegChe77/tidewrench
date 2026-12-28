@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -24,6 +24,17 @@ namespace Tidewrench.Core
             {
                 FileSystem.DeleteFile(path, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
                 return !File.Exists(path);
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Папку целиком в Корзину. AllDialogs — чтобы Windows спросила, если папка в Корзину не помещается.</summary>
+        public static bool DeleteDirectory(string path)
+        {
+            try
+            {
+                FileSystem.DeleteDirectory(path, UIOption.AllDialogs, RecycleOption.SendToRecycleBin);
+                return !Directory.Exists(path);
             }
             catch { return false; }
         }

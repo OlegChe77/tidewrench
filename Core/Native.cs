@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 
 namespace Tidewrench.Core
@@ -38,6 +38,9 @@ namespace Tidewrench.Core
 
         [DllImport("kernel32.dll")]
         public static extern bool FindClose(IntPtr hFindFile);
+
+        [DllImport("kernel32.dll", EntryPoint = "CloseHandle")]
+        public static extern bool FindCloseHandle(IntPtr handle);
 
         /// <summary>Путь с префиксом \\?\ — чтобы обход не спотыкался о длинные пути.</summary>
         public static string LongPath(string p)
